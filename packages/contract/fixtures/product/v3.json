@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 3,
+  "ownerId": "user_2abc",
+  "createdAt": "2026-06-01T07:00:00.000Z",
+  "updatedAt": "2026-06-02T08:30:00.000Z",
+  "barcode": "6001240100042",
+  "name": "Rhodes Tomato Sauce",
+  "size": "700ml",
+  "qty": 4,
+  "buy": 22,
+  "sell": 32.99,
+  "expiry": "2026-12-01",
+  "note": "Pre-store shelf line"
+}

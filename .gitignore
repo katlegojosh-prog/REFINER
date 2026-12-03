@@ -1,0 +1,16 @@
+node_modules/
+dist/
+deploy/public/
+coverage/
+.firebase/
+firebase-debug.log
+firebase-debug.*.log
+*.local
+.env
+.env.*
+!.env.example
+.DS_Store
+
+firestore-debug.log
+firebase-debug.log
+ui-debug.log

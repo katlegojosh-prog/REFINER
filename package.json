@@ -1,0 +1,20 @@
+{
+  "name": "refiner",
+  "version": "0.0.0",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w @refiner/web",
+    "build": "npm run build -w @refiner/web",
+    "test": "npm run test -w @refiner/contract",
+    "test:rules": "npm run test -w @refiner/rules-test",
+    "typecheck": "npm run typecheck -w @refiner/contract && npm run typecheck -w @refiner/web && npm run typecheck -w @refiner/rules-test",
+    "emulators": "npx -y firebase-tools@latest emulators:start"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.2"
+  }
+}

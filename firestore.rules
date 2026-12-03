@@ -1,0 +1,285 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model — generation 4
+// ===============================================================
+//
+// Tenant layout. Every stock document lives inside a store, and access is
+// decided by the caller's role in that store:
+//
+//   stores/{storeId}
+//     schemaVersion: int   (4)
+//     ownerId:       string  the owner's uid — the ONLY source of ownership
+//     name:          string  1..80
+//     currency:      string  3 letters, e.g. "ZAR"
+//     createdAt, updatedAt: string (ISO 8601)
+//
+//   stores/{storeId}/members/{memberId}   (memberId === uid)
+//     schemaVersion: int   (4)
+//     uid:           string  must equal memberId, must not equal the caller
+//     role:          'manager' | 'staff'   ('owner' is deliberately impossible)
+//     addedBy:       string
+//     createdAt, updatedAt: string
+//
+//   stores/{storeId}/products/{productId}
+//     schemaVersion: int (4), createdBy: string, createdAt, updatedAt: string
+//     barcode <=64, name 1..120, size <=40, qty int 0..100000,
+//     buy/sell number 0..1000000, expiry YYYY-MM-DD, note <=500
+//
+//   records/{recordId}   generation 3 — the generation harness, unchanged
+//     title, body, bodyFormat, tags, ownerId
+//
+//   products/{productId}  LEGACY generation 3, read-only for its owner.
+//     Kept readable so a pre-store document is not lost; writes are refused.
+//     Moving them into a store is an Admin SDK backfill, not a client action.
+//
+// Roles: owner (from stores.ownerId), then manager, then staff. Owner is never
+// stored as a membership, so no document a client can write grants ownership.
+//
+// Server-only: migrations/**, audit/**.
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // -----------------------------------------------------------
+    // Version constants — mirror packages/contract/src/current.ts.
+    // rules.contract.test.ts fails if any of these drift.
+    // -----------------------------------------------------------
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function recordSchemaVersion() {
+      return 3;
+    }
+
+    function productSchemaVersion() {
+      return 4;
+    }
+
+    function storeSchemaVersion() {
+      return 4;
+    }
+
+    function memberSchemaVersion() {
+      return 4;
+    }
+
+    // -----------------------------------------------------------
+    // Role resolution
+    // -----------------------------------------------------------
+
+    function storePath(storeId) {
+      return /databases/$(database)/documents/stores/$(storeId);
+    }
+
+    function memberPath(storeId, uid) {
+      return /databases/$(database)/documents/stores/$(storeId)/members/$(uid);
+    }
+
+    function isStoreOwner(storeId) {
+      return isSignedIn()
+        && exists(storePath(storeId))
+        && get(storePath(storeId)).data.ownerId == request.auth.uid;
+    }
+
+    function memberRole(storeId) {
+      return exists(memberPath(storeId, request.auth.uid))
+        ? get(memberPath(storeId, request.auth.uid)).data.role
+        : 'none';
+    }
+
+    // Ownership wins over any membership document, so a stale entry can never
+    // demote an owner and no membership can promote anyone into ownership.
+    function roleIn(storeId) {
+      return isStoreOwner(storeId) ? 'owner' : memberRole(storeId);
+    }
+
+    function isMember(storeId) {
+      return roleIn(storeId) in ['owner', 'manager', 'staff'];
+    }
+
+    function canWriteStock(storeId) {
+      return roleIn(storeId) in ['owner', 'manager'];
+    }
+
+    // -----------------------------------------------------------
+    // Shared validators
+    // -----------------------------------------------------------
+
+    function hasEnvelope(d) {
+      return d.createdAt is string
+        && d.createdAt.size() > 0
+        && d.updatedAt is string
+        && d.updatedAt.size() > 0;
+    }
+
+    function isIsoCalendarDate(value) {
+      return value is string && value.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidStore(d) {
+      return hasEnvelope(d)
+        && d.schemaVersion == storeSchemaVersion()
+        && d.ownerId is string && d.ownerId.size() > 0 && d.ownerId.size() <= 128
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.currency is string && d.currency.matches('^[A-Z]{3}$')
+        && d.keys().hasOnly([
+          'createdAt', 'currency', 'name', 'ownerId', 'schemaVersion', 'updatedAt'
+        ]);
+    }
+
+    function isValidMember(d) {
+      return hasEnvelope(d)
+        && d.schemaVersion == memberSchemaVersion()
+        && d.uid is string && d.uid.size() > 0 && d.uid.size() <= 128
+        && d.addedBy is string && d.addedBy.size() > 0 && d.addedBy.size() <= 128
+        && d.role in ['manager', 'staff']
+        && d.keys().hasOnly([
+          'addedBy', 'createdAt', 'role', 'schemaVersion', 'uid', 'updatedAt'
+        ]);
+    }
+
+    function isValidProduct(d) {
+      return hasEnvelope(d)
+        && d.schemaVersion == productSchemaVersion()
+        && d.createdBy is string && d.createdBy.size() > 0 && d.createdBy.size() <= 128
+        && d.keys().hasOnly([
+          'barcode', 'buy', 'createdAt', 'createdBy', 'expiry', 'name', 'note',
+          'qty', 'schemaVersion', 'sell', 'size', 'updatedAt'
+        ])
+        && d.barcode is string && d.barcode.size() <= 64
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 120
+        && d.size is string && d.size.size() <= 40
+        && d.qty is int && d.qty >= 0 && d.qty <= 100000
+        && d.buy is number && d.buy >= 0 && d.buy <= 1000000
+        && d.sell is number && d.sell >= 0 && d.sell <= 1000000
+        && isIsoCalendarDate(d.expiry)
+        && d.note is string && d.note.size() <= 500;
+    }
+
+    function isValidRecord(d) {
+      return hasEnvelope(d)
+        && d.schemaVersion == recordSchemaVersion()
+        && d.ownerId is string && d.ownerId.size() > 0 && d.ownerId.size() <= 128
+        && d.keys().hasAll(['title', 'body', 'bodyFormat', 'tags'])
+        && d.title is string && d.title.size() > 0 && d.title.size() <= 200
+        && d.body is string && d.body.size() <= 100000
+        && d.bodyFormat in ['markdown', 'plain']
+        && d.tags is list && d.tags.size() <= 20;
+    }
+
+    // -----------------------------------------------------------
+    // Stores
+    // -----------------------------------------------------------
+
+    match /stores/{storeId} {
+      allow read: if isMember(storeId);
+
+      // The creator is the owner, by construction. No second write, so there
+      // is no half-created store with nobody able to administer it.
+      allow create: if isSignedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidStore(request.resource.data);
+
+      allow update: if isStoreOwner(storeId)
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.createdAt == resource.data.createdAt
+        && isValidStore(request.resource.data);
+
+      allow delete: if isStoreOwner(storeId);
+
+      // -------------------------------------------------------
+      // Team
+      // -------------------------------------------------------
+
+      match /members/{memberId} {
+        allow read: if isMember(storeId);
+
+        // Only the owner administers the team, and only for other people. The
+        // `memberId != request.auth.uid` rule is belt and braces: the owner has
+        // no need for a membership, and a manager cannot create one either.
+        allow create, update: if isStoreOwner(storeId)
+          && request.resource.data.uid == memberId
+          && request.resource.data.uid != request.auth.uid
+          && isValidMember(request.resource.data);
+
+        allow delete: if isStoreOwner(storeId) && memberId != request.auth.uid;
+      }
+
+      // -------------------------------------------------------
+      // Stock
+      // -------------------------------------------------------
+
+      match /products/{productId} {
+        allow read: if isMember(storeId);
+
+        allow create: if canWriteStock(storeId)
+          && request.resource.data.createdBy == request.auth.uid
+          && isValidProduct(request.resource.data);
+
+        // Authorship, creation time and generation are frozen. A manager may
+        // fix a price; nobody may rewrite who added the line or which
+        // generation it belongs to.
+        allow update: if canWriteStock(storeId)
+          && request.resource.data.createdBy == resource.data.createdBy
+          && request.resource.data.createdAt == resource.data.createdAt
+          && request.resource.data.schemaVersion == resource.data.schemaVersion
+          && isValidProduct(request.resource.data);
+
+        allow delete: if canWriteStock(storeId);
+      }
+    }
+
+    // -----------------------------------------------------------
+    // records — the generation harness, generation 3
+    // -----------------------------------------------------------
+
+    match /records/{recordId} {
+      allow read: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isSignedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidRecord(request.resource.data);
+
+      allow update: if isSignedIn()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.schemaVersion == resource.data.schemaVersion
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt != resource.data.updatedAt
+        && isValidRecord(request.resource.data);
+
+      allow delete: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+    }
+
+    // -----------------------------------------------------------
+    // Legacy generation-3 products (pre-store). Read-only for their owner so
+    // no document is lost; a backfill moves them under a store.
+    // -----------------------------------------------------------
+
+    match /products/{productId} {
+      allow read: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow write: if false;
+    }
+
+    // -----------------------------------------------------------
+    // Server-only
+    // -----------------------------------------------------------
+
+    match /migrations/{migrationId} {
+      allow read, write: if false;
+    }
+
+    match /audit/{entryId} {
+      allow read, write: if false;
+    }
+
+    // Nothing else is exposed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

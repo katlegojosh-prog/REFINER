@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "title": "Refinement log — 2026-01-04",
+  "body": "## Notes\n\n- kept the **markdown** as written\n- one trailing newline\n\nUnicode survives too: café, 日本語, — dash.",
+  "ownerId": "user_2abc",
+  "createdAt": "2026-01-04T09:12:00.000Z",
+  "updatedAt": "2026-02-17T22:41:33.100Z"
+}
