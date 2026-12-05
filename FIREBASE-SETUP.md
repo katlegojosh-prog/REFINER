@@ -43,7 +43,7 @@ rebuilt** because Vite inlines `VITE_*` at build time.
 | --- | --- |
 | Firebase project id (new or existing) | not secret — appears in `.firebaserc` and in the bundle |
 | Firebase CLI auth for deploys | `FIREBASE_TOKEN` **or** a service-account JSON via `GOOGLE_APPLICATION_CREDENTIALS` + `FIREBASE_PROJECT_ID` |
-| 4 web-SDK values | `apps/web/.env.local` (gitignored) for local builds; supplied to the build step for the deployed bundle |
+| 4 web-SDK values | **Freebuff → Settings → Project settings → Secrets**, named `VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID` (or `apps/web/.env.local`, gitignored, for local builds) |
 
 Put secrets in **Freebuff → Settings → Project settings → Secrets**, never in
 chat, never in a committed file. `firebase login` cannot run in a cloud
@@ -186,6 +186,17 @@ are inlined into the shipped JavaScript.
 `VITE_FIREBASE_EMULATORS=true` is only for local emulator work — never for the
 deployed build.
 
+### For the deployed bundle
+
+The build runs in a cloud workspace, so the values have to reach that shell. Put
+the same four names in **Freebuff → Settings → Project settings → Secrets** — a
+saved secret arrives as an environment variable on the *next* message, not the
+current one. `npm run build:deploy` (section 9) picks them up from the
+environment, or from `apps/web/.env.local` if that file exists locally.
+It is deliberately strict: it refuses to build when any of the four is empty,
+refuses when `VITE_FIREBASE_EMULATORS=true`, and refuses to stage the output
+unless the project id is actually present in the built JavaScript.
+
 ---
 
 ## 8. Prove it against the emulator first (free, no deploy)
@@ -220,19 +231,22 @@ PATH="$HOME/tools/jre/bin:$PATH" npx -y firebase-tools@latest emulators:exec \
 ## 9. Rebuild with the real config baked in
 
 ```bash
-npm ci                     # if node_modules is absent (a fresh cloud workspace always is)
-npm run build              # tsc --noEmit && vite build → apps/web/dist
+npm ci                        # if node_modules is absent (a fresh cloud workspace always is)
+npm run build:deploy          # strict build, then stage into deploy/public
 ```
 
-Confirm the config actually made it into the bundle (a stale build is the second
-most common failure):
+`build:deploy` runs `tsc --noEmit && vite build` and then greps the emitted
+JavaScript for the project id. A missing value or a stale build never reaches
+`deploy/public`: the script exits non-zero and stages nothing. If you ever build
+by hand, do that check yourself (a stale build is the second most common
+failure):
 
 ```bash
 grep -rl "<your-project-id>" apps/web/dist/assets | head
 ```
 
-If that prints nothing, `.env.local` was not read — check it sits at
-`apps/web/.env.local`, not the repo root.
+If that prints nothing, the env was not read — `.env.local` when building by
+hand belongs at `apps/web/.env.local`, not the repo root.
 
 Optional local proof of the production bundle: `npm run preview -w @refiner/web`
 and open `http://localhost:3007`. The topbar data-source tag must read
@@ -247,10 +261,8 @@ The site is hosted on Freebuff Sites, so this is not a
 `firebase deploy --only hosting` — the Firebase hosting config in
 `firebase.json` is there for the day you move.
 
-```bash
-rm -rf deploy/public && mkdir -p deploy/public
-cp -r apps/web/dist/. deploy/public/
-```
+`npm run build:deploy` already staged the build: it wipes and refills
+`deploy/public/` from `apps/web/dist`, so deploy the manifest as-is.
 
 `deploy/public/` is gitignored and is exactly what the Worker serves. Then
 deploy `deploy/manifest.json` to the preview environment of site
