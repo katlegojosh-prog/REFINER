@@ -1,6 +1,6 @@
 # REFINER → Real Firebase Store: Credential-Ready Runbook
 
-Everything below is derived from the code in this repo (commit `e96a0a8`):
+Everything below is derived from the current code in this repo:
 `apps/web/src/lib/firebase.ts`, `apps/web/.env.example`, `firebase.json`,
 `.firebaserc`, `firestore.indexes.json`, `AGENTS.md`. Nothing here needs a
 design decision — only credentials.
