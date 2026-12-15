@@ -7,6 +7,7 @@ import {
   type MemberRole,
   type ProductInput,
 } from "@refiner/contract";
+import { Analytics } from "@vercel/analytics/react";
 
 import { AuthScreen } from "./components/AuthScreen";
 import { CodeGateScreen } from "./components/CodeGateScreen";
@@ -1476,6 +1477,7 @@ export default function App() {
             : "Demo: data stays in this browser"}
         </span>
       </footer>
+      <Analytics />
     </div>
   );
 }
