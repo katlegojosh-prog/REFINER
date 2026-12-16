@@ -1,5 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { injectSpeedInsights } from "@vercel/speed-insights";
 
 import App from "./App";
 import {
@@ -14,6 +15,9 @@ import "./styles.css";
 const device = loadDeviceSettings();
 applyAppearance(device.appearance);
 applyShopPolicy(device.shop);
+
+// Initialize Vercel Speed Insights
+injectSpeedInsights();
 
 const container = document.getElementById("root");
 if (!container) {
