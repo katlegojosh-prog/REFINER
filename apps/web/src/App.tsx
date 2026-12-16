@@ -7,6 +7,7 @@ import {
   type MemberRole,
   type ProductInput,
 } from "@refiner/contract";
+import { SpeedInsights } from "@vercel/speed-insights/react";
 
 import { AuthScreen } from "./components/AuthScreen";
 import { CodeGateScreen } from "./components/CodeGateScreen";
@@ -1519,6 +1520,7 @@ export default function App() {
             : "Demo: data stays in this browser"}
         </span>
       </footer>
+      <SpeedInsights />
     </div>
   );
 }
