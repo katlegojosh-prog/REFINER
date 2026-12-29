@@ -6,6 +6,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactElement,
 } from "react";
+import { Analytics } from "@vercel/analytics/react";
 import {
   LATEST_SCHEMA_VERSION,
   ROLE_LABEL,
@@ -1930,6 +1931,7 @@ export default function App() {
             : "Demo: data stays in this browser"}
         </span>
       </footer>
+      <Analytics />
     </div>
   );
 }
