@@ -1,0 +1,8 @@
+.planogram-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; background: #F2F2F2; padding: 20px; }
+.fridge-card { background: white; border-radius: 16px; border: 2px solid #CCCCCC; overflow: hidden; }
+.fridge-header { color: white; font-weight: 700; padding: 12px 16px; font-size: 18px; }
+.fridge-body { padding: 12px; }
+.pos-labels, .shelf-row { display: grid; grid-template-columns: 60px 1fr 1fr 1fr 1fr; gap: 6px; align-items: center; }
+.shelf-label { font-weight: 700; }
+.cell { display: flex; gap: 6px; align-items: flex-start; border: 1px solid #BBBBBB; border-radius: 8px; padding: 8px; min-height: 52px; font-size: 13px; background: white; }
+.cell.empty { background: #EEEEEE; color: #999; }

@@ -1,0 +1,178 @@
+
+  VITE v5.4.21  ready in 260 ms
+
+  ➜  Local:   http://localhost:3000/
+  ➜  Network: http://10.90.168.134:3000/
+6:34:35 PM [vite] page reload /workspace/chats/0c4ef288cc23554714a5640e/app/packages/contract/src/current.ts
+6:34:38 PM [vite] page reload /workspace/chats/0c4ef288cc23554714a5640e/app/packages/contract/src/index.ts
+6:35:19 PM [vite] page reload /workspace/chats/0c4ef288cc23554714a5640e/app/packages/contract/src/upcast.ts
+6:35:23 PM [vite] page reload /workspace/chats/0c4ef288cc23554714a5640e/app/packages/contract/src/domain/tenant.ts
+6:36:27 PM [vite] hmr update /src/App.tsx
+6:41:06 PM [vite] hmr update /src/App.tsx, /src/components/ShelfTags.tsx, /src/components/ProductForm.tsx, /src/components/WriteOffSheet.tsx, /src/components/MarkdownSheet.tsx, /src/components/StockTable.tsx, /src/components/WastePanel.tsx
+6:41:10 PM [vite] hmr update /src/components/CountSheet.tsx
+6:42:11 PM [vite] hmr update /src/components/ProductForm.tsx
+6:43:13 PM [vite] hmr update /src/components/StockTable.tsx
+6:44:42 PM [vite] hmr update /src/App.tsx
+6:45:46 PM [vite] hmr update /src/components/TodayPanel.tsx
+6:45:49 PM [vite] hmr update /src/components/ReportPanel.tsx
+6:45:52 PM [vite] hmr update /src/components/SettingsPanel.tsx
+6:46:20 PM [vite] hmr update /src/styles.css
+6:49:15 PM [vite] hmr update /src/App.tsx
+6:49:19 PM [vite] page reload /workspace/chats/0c4ef288cc23554714a5640e/app/packages/contract/src/current.ts
+7:00:16 PM [vite] hmr update /src/App.tsx, /src/components/ReportPanel.tsx
+7:00:42 PM [vite] hmr update /src/App.tsx, /src/components/ShelfTags.tsx, /src/components/ProductForm.tsx, /src/components/WriteOffSheet.tsx, /src/components/MarkdownSheet.tsx, /src/components/StockTable.tsx, /src/components/WastePanel.tsx, /src/components/CountSheet.tsx, /src/components/SavedCard.tsx
+7:02:24 PM [vite] hmr update /src/components/StockTable.tsx
+7:02:28 PM [vite] hmr update /src/components/TodayPanel.tsx
+7:02:31 PM [vite] hmr update /src/components/FreshnessStrip.tsx
+7:02:35 PM [vite] hmr update /src/App.tsx
+7:02:38 PM [vite] hmr update /src/App.tsx
+7:02:42 PM [vite] hmr update /src/components/SavedCard.tsx
+7:02:45 PM [vite] hmr update /src/components/ReportPanel.tsx
+7:02:48 PM [vite] hmr update /src/App.tsx
+7:08:50 PM [vite] hmr update /src/App.tsx
+7:08:55 PM [vite] hmr update /src/components/TodayPanel.tsx
+7:09:55 PM [vite] hmr update /src/styles.css
+7:15:01 PM [vite] hmr update /src/App.tsx
+7:15:01 PM [vite] hmr update /src/components/TodayPanel.tsx
+7:15:02 PM [vite] Internal server error: Failed to resolve import "./money/saved" from "src/App.tsx". Does the file exist?
+  Plugin: vite:import-analysis
+  File: /workspace/chats/0c4ef288cc23554714a5640e/app/apps/web/src/App.tsx:68:30
+  69 |    recordCountSave
+  70 |  } from "./lib/saves";
+  71 |  import { savedThisWeek } from "./money/saved";
+     |                                 ^
+  72 |  import { buildWasteRecord } from "./money/waste";
+  73 |  import { getFirebase } from "./lib/firebase";
+      at TransformPluginContext._formatError (file:///workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:49258:41)
+      at TransformPluginContext.error (file:///workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:49253:16)
+      at normalizeUrl (file:///workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:64307:23)
+      at process.processTicksAndRejections (node:internal/process/task_queues:104:5)
+      at async file:///workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:64439:39
+      at async Promise.all (index 33)
+      at async TransformPluginContext.transform (file:///workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:64366:7)
+      at async PluginContainer.transform (file:///workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:49099:18)
+      at async loadAndTransform (file:///workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:51978:27)
+      at async viteTransformMiddleware (file:///workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/vite/dist/node/chunks/dep-BK3b2jBa.js:62106:24)
+7:15:22 PM [vite] page reload src/.freebuff-write-29fb54e5-8202-4c51-b4cc-3efd466156e2.ready
+7:15:22 PM [vite] page reload src/App.tsx
+7:15:25 PM [vite] hmr update /src/components/TodayPanel.tsx
+7:16:00 PM [vite] hmr update /src/App.tsx
+7:16:00 PM [vite] hmr update /src/components/TodayPanel.tsx
+7:23:15 PM [vite] hmr update /src/components/CountSheet.tsx
+7:23:20 PM [vite] hmr update /src/components/ShelfTags.tsx
+7:23:24 PM [vite] hmr update /src/App.tsx
+7:25:46 PM [vite] hmr update /src/components/CountSheet.tsx
+7:25:51 PM [vite] hmr update /src/styles.css
+7:36:54 PM [vite] hmr update /src/components/PlanogramPanel.tsx
+7:36:57 PM [vite] hmr update /src/App.tsx
+7:38:05 PM [vite] hmr update /src/styles.css
+7:49:55 PM [vite] hmr update /src/components/PlanogramPanel.tsx, /src/components/ShelfCheckSheet.tsx
+7:50:34 PM [vite] hmr update /src/components/ShelfCheckSheet.tsx
+7:50:37 PM [vite] hmr update /src/components/PlanogramPanel.tsx
+7:51:06 PM [vite] hmr update /src/components/PlanogramPanel.tsx
+7:51:09 PM [vite] hmr update /src/App.tsx, /src/components/ReportPanel.tsx, /src/components/StockTable.tsx, /src/components/ShiftPanel.tsx, /src/components/FreshnessStrip.tsx, /src/components/TodayPanel.tsx
+7:52:46 PM [vite] hmr update /src/App.tsx
+7:53:45 PM [vite] hmr update /src/App.tsx
+7:54:30 PM [vite] hmr update /src/App.tsx
+7:55:59 PM [vite] hmr update /src/components/UndoBar.tsx
+7:56:04 PM [vite] hmr update /src/components/SettingsPanel.tsx
+7:56:42 PM [vite] hmr update /src/styles.css
+8:08:37 PM [vite] hmr update /src/components/CountSheet.tsx
+8:08:40 PM [vite] hmr update /src/components/StockTable.tsx
+8:09:17 PM [vite] hmr update /src/components/StockTable.tsx
+8:09:20 PM [vite] hmr update /src/components/ReportPanel.tsx
+8:10:27 PM [vite] hmr update /src/App.tsx
+8:10:29 PM [vite] hmr update /src/styles.css
+8:34:34 PM [vite] hmr update /src/components/StockTable.tsx
+8:34:34 PM [vite] Internal server error: /workspace/chats/0c4ef288cc23554714a5640e/app/apps/web/src/components/StockTable.tsx: Expected corresponding JSX closing tag for <td>. (253:24)
+
+  251 |                       <td data-label="Units">
+  252 |                           {product.qty}
+> 253 |                         </span>
+      |                         ^
+  254 |                       </td>
+  255 |                       <td data-label="Use by date">
+  256 |                       <td data-label="Date">
+  Plugin: vite:react-babel
+  File: /workspace/chats/0c4ef288cc23554714a5640e/app/apps/web/src/components/StockTable.tsx:253:24
+  251|                        <td data-label="Units">
+  252|                            {product.qty}
+  253|                          </span>
+     |                          ^
+  254|                        </td>
+  255|                        <td data-label="Use by date">
+      at constructor (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:369:19)
+      at TypeScriptParserMixin.raise (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:6612:19)
+      at TypeScriptParserMixin.jsxParseElementAt (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:4744:16)
+      at TypeScriptParserMixin.jsxParseElementAt (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:4715:32)
+      at TypeScriptParserMixin.jsxParseElement (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:4766:17)
+      at TypeScriptParserMixin.parseExprAtom (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:4776:19)
+      at TypeScriptParserMixin.parseExprSubscripts (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:8048:23)
+      at TypeScriptParserMixin.parseUpdate (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:8033:21)
+      at TypeScriptParserMixin.parseMaybeUnary (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:8013:23)
+      at TypeScriptParserMixin.parseMaybeUnary (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:13891:18)
+      at TypeScriptParserMixin.parseMaybeUnaryOrPrivate (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:7859:61)
+      at TypeScriptParserMixin.parseExprOps (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:7864:23)
+      at TypeScriptParserMixin.parseMaybeConditional (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:7841:23)
+      at TypeScriptParserMixin.parseMaybeConditional (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:14100:20)
+      at TypeScriptParserMixin.parseMaybeAssign (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:7789:21)
+      at /workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:13802:39
+      at TypeScriptParserMixin.tryParse (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:6978:20)
+      at TypeScriptParserMixin.tsParseMaybeAssign (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:13802:18)
+      at TypeScriptParserMixin.parseMaybeAssign (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:13723:19)
+      at /workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:7753:39
+      at TypeScriptParserMixin.allowInAnd (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:9416:12)
+      at TypeScriptParserMixin.parseMaybeAssignAllowIn (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:7753:17)
+      at TypeScriptParserMixin.parseMaybeAssignAllowInOrVoidPattern (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:9483:17)
+      at TypeScriptParserMixin.parseParenAndDistinguishExpression (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:8659:28)
+      at TypeScriptParserMixin.parseExprAtom (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:8313:23)
+      at TypeScriptParserMixin.parseExprAtom (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:4781:20)
+      at TypeScriptParserMixin.parseExprSubscripts (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:8048:23)
+      at TypeScriptParserMixin.parseUpdate (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:8033:21)
+      at TypeScriptParserMixin.parseMaybeUnary (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:8013:23)
+      at TypeScriptParserMixin.parseMaybeUnary (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:13891:18)
+      at TypeScriptParserMixin.parseMaybeUnaryOrPrivate (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:7859:61)
+      at TypeScriptParserMixin.parseExprOps (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:7864:23)
+      at TypeScriptParserMixin.parseMaybeConditional (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:7841:23)
+      at TypeScriptParserMixin.parseMaybeConditional (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:14100:20)
+      at TypeScriptParserMixin.parseMaybeAssign (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:7789:21)
+      at TypeScriptParserMixin.tsParseMaybeAssign (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:13813:20)
+      at TypeScriptParserMixin.parseMaybeAssign (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:13723:19)
+      at TypeScriptParserMixin.parseExpressionBase (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:7737:23)
+      at /workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:7733:39
+      at TypeScriptParserMixin.allowInAnd (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:9411:16)
+      at TypeScriptParserMixin.parseExpression (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:7733:17)
+      at TypeScriptParserMixin.parseReturnStatement (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:10162:28)
+      at TypeScriptParserMixin.parseStatementContent (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:9805:21)
+      at TypeScriptParserMixin.parseStatementContent (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:13438:18)
+      at TypeScriptParserMixin.parseStatementLike (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:9774:17)
+      at TypeScriptParserMixin.parseStatementListItem (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:9754:17)
+      at TypeScriptParserMixin.parseBlockOrModuleBlockBody (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:10337:61)
+      at TypeScriptParserMixin.parseBlockBody (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:10330:10)
+      at TypeScriptParserMixin.parseBlock (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:10318:10)
+      at TypeScriptParserMixin.parseFunctionBody (/workspace/chats/0c4ef288cc23554714a5640e/app/node_modules/@babel/parser/lib/index.js:9085:24)
+8:35:49 PM [vite] hmr update /src/components/StockTable.tsx
+8:35:55 PM [vite] hmr update /src/components/CountSheet.tsx
+8:36:00 PM [vite] hmr update /src/components/ProductForm.tsx
+8:36:05 PM [vite] hmr update /src/components/WriteOffSheet.tsx
+8:36:48 PM [vite] hmr update /src/App.tsx
+8:37:43 PM [vite] hmr update /src/components/SettingsPanel.tsx
+8:37:49 PM [vite] hmr update /src/App.tsx, /src/components/TeamPanel.tsx, /src/components/ProductForm.tsx
+8:37:54 PM [vite] hmr update /src/components/TodayPanel.tsx
+8:37:58 PM [vite] hmr update /src/components/SavedCard.tsx
+8:38:02 PM [vite] hmr update /src/components/WastePanel.tsx
+8:38:07 PM [vite] hmr update /src/components/TeamPanel.tsx
+8:38:12 PM [vite] hmr update /src/components/AuthScreen.tsx
+8:38:18 PM [vite] hmr update /src/components/ReportPanel.tsx
+8:39:20 PM [vite] hmr update /src/App.tsx
+8:39:25 PM [vite] hmr update /src/components/ReportPanel.tsx
+8:40:56 PM [vite] hmr update /src/components/TourCard.tsx
+8:40:59 PM [vite] hmr update /src/components/OrderList.tsx
+8:41:01 PM [vite] hmr update /src/styles.css
+8:41:29 PM [vite] hmr update /src/components/TourCard.tsx
+8:43:24 PM [vite] hmr update /src/components/SettingsPanel.tsx
+8:43:29 PM [vite] hmr update /src/components/TodayPanel.tsx
+10:01:08 PM [vite] hmr update /src/App.tsx, /src/components/PlanogramPanel.tsx, /src/components/UndoBar.tsx, /src/components/ShelfCheckSheet.tsx
+10:01:17 PM [vite] hmr update /src/components/PlanogramPanel.tsx, /src/components/ShelfCheckSheet.tsx
+10:01:24 PM [vite] hmr update /src/components/SettingsPanel.tsx
+10:01:28 PM [vite] hmr update /src/components/NameSetup.tsx

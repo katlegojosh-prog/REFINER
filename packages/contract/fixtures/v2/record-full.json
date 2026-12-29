@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 2,
+  "title": "Refinement log — 2026-03-02",
+  "body": "## Written by a generation-2 build\n\n- bodyFormat is explicit here\n- tags are real\n",
+  "bodyFormat": "plain",
+  "tags": ["shelf", "audit"],
+  "ownerId": "user_2abc",
+  "createdAt": "2026-03-02T07:00:00.000Z",
+  "updatedAt": "2026-03-02T07:30:00.000Z"
+}

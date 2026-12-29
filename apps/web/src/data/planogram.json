@@ -1,0 +1,66 @@
+{
+  "fridges": [
+    {
+      "fridge_id": "F1",
+      "company": "Coca-Cola",
+      "category": "Drinks",
+      "placements": [
+        { "shelf": "300ml", "position": 1, "sku": "Coke Original 300ml" }
+      ]
+    },
+    {
+      "fridge_id": "F2",
+      "company": "Fanta",
+      "category": "Drinks",
+      "placements": [
+        { "shelf": "1L", "position": 2, "sku": "Fanta 1L" }
+      ]
+    },
+    {
+      "fridge_id": "F3",
+      "company": "Pepsi",
+      "category": "Drinks",
+      "placements": [
+        { "shelf": "440ml", "position": 1, "sku": "Pepsi 440ml" }
+      ]
+    },
+    {
+      "fridge_id": "F4",
+      "company": "Creamy",
+      "category": "Dairy",
+      "placements": [
+        { "shelf": "1.5L", "position": 3, "sku": "Cream 1.5L" }
+      ]
+    },
+    {
+      "fridge_id": "F5",
+      "company": "Fresh",
+      "category": "Dairy",
+      "placements": [
+        { "shelf": "300ml", "position": 4, "sku": "Milk 300ml" }
+      ]
+    },
+    {
+      "fridge_id": "F6",
+      "company": "Plain",
+      "category": "Other",
+      "placements": []
+    },
+    {
+      "fridge_id": "F7",
+      "company": "Berry",
+      "category": "Drinks",
+      "placements": [
+        { "shelf": "2L", "position": 1, "sku": "Berry Drink 2L" }
+      ]
+    },
+    {
+      "fridge_id": "F8",
+      "company": "Clean",
+      "category": "Household",
+      "placements": [
+        { "shelf": "1L", "position": 1, "sku": "Spray 1L" }
+      ]
+    }
+  ]
+}
