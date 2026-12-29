@@ -16,7 +16,15 @@ import {
   isDateMissing,
 } from "../lib/dates";
 import { formatMoney, shortDate } from "../lib/format";
-import { ExistingProductSheet, ScanSheet } from "./ProductPopups";
+import { compressPackPhoto } from "../lib/packPhoto";
+import type { PackPhotoDetails } from "../lib/packPhotoRead";
+import type { ProductLookupHit } from "../lib/productLookup";
+import {
+  ExistingProductSheet,
+  LookupConfirmSheet,
+  PackPhotoConfirmSheet,
+  ScanSheet,
+} from "./ProductPopups";
 import { ScanIcon } from "./icons";
 
 /** The last choice in both pick-lists: type a value that is not there yet. */
@@ -125,19 +133,33 @@ export function ProductForm({
   const [scanning, setScanning] = useState(false);
   const [scanError, setScanError] = useState<string | null>(null);
   const [existingHit, setExistingHit] = useState<Product | null>(null);
-  const [catalogueHint, setCatalogueHint] = useState<string | null>(null);
+  const [pendingLookup, setPendingLookup] = useState<ProductLookupHit | null>(
+    null,
+  );
   const [cataloguePending, setCataloguePending] = useState(false);
+  const [lookupMissedBarcode, setLookupMissedBarcode] = useState<string | null>(
+    null,
+  );
+  const [packPhotoReady, setPackPhotoReady] = useState<boolean | null>(null);
+  const [packPhotoPending, setPackPhotoPending] = useState(false);
+  const [packPhotoError, setPackPhotoError] = useState<string | null>(null);
+  const [pendingPhoto, setPendingPhoto] = useState<PackPhotoDetails | null>(
+    null,
+  );
   const [photoPending, setPhotoPending] = useState(false);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
+  const packPhotoInputRef = useRef<HTMLInputElement>(null);
   const barcodeInputRef = useRef<HTMLInputElement>(null);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const sizeSelectRef = useRef<HTMLSelectElement>(null);
+  const expiryInputRef = useRef<HTMLInputElement>(null);
   const scanTriggerRef = useRef<HTMLElement | null>(null);
   // True once a scan is accepted or the pop-up is closing: one detection only.
   const scanLock = useRef(false);
   const photoPickId = useRef(0);
+  const packPhotoPickId = useRef(0);
   const lastLookupBarcode = useRef("");
-  const nameFromLookup = useRef(false);
-  const sizeFromLookup = useRef(false);
 
   useEffect(() => {
     setForm(toForm(editing));
@@ -157,25 +179,35 @@ export function ProductForm({
     scanLock.current = true;
     setPhotoPending(false);
     setPhotoError(null);
-    setCatalogueHint(null);
+    setPendingLookup(null);
     setCataloguePending(false);
+    setLookupMissedBarcode(null);
+    setPackPhotoReady(null);
+    setPackPhotoPending(false);
+    setPackPhotoError(null);
+    setPendingPhoto(null);
+    packPhotoPickId.current += 1;
     lastLookupBarcode.current = "";
-    nameFromLookup.current = false;
-    sizeFromLookup.current = false;
     // The lists are read once per edit; a new value is saved after the submit.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editing]);
 
   useEffect(() => {
     const code = form.barcode.trim();
+    setPendingLookup(null);
+    setLookupMissedBarcode(null);
+    setPendingPhoto(null);
+    setPackPhotoPending(false);
+    setPackPhotoError(null);
+    packPhotoPickId.current += 1;
     if (code.length < 8) {
       lastLookupBarcode.current = "";
-      setCatalogueHint(null);
       setCataloguePending(false);
       return;
     }
     if (!/^\d{8,14}$/.test(code)) {
       lastLookupBarcode.current = "";
+      setCataloguePending(false);
       return;
     }
     if (code === lastLookupBarcode.current) return;
@@ -183,7 +215,6 @@ export function ProductForm({
 
     const controller = new AbortController();
     setCataloguePending(true);
-    setCatalogueHint(null);
     fetch("/api/product-lookup", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -192,55 +223,67 @@ export function ProductForm({
     })
       .then(async (response) => {
         if (!response.ok) throw new Error("lookup failed");
-        return response.json() as Promise<{
-          found?: boolean;
-          name?: string | null;
-          size?: string | null;
-        }>;
+        return response.json() as Promise<Partial<ProductLookupHit>>;
       })
       .then((data) => {
         if (controller.signal.aborted) return;
         setCataloguePending(false);
         if (!data?.found) {
-          setCatalogueHint(null);
+          const hasExisting =
+            !editing && Boolean(findBarcodeDuplicate(products, code));
+          if (!hasExisting) setLookupMissedBarcode(code);
           return;
         }
-        const hitName = typeof data.name === "string" ? data.name : "";
-        const hitSize = typeof data.size === "string" ? data.size : "";
-        if (hitName) {
-          setForm((current) => {
-            if (current.name.trim() !== "" && !nameFromLookup.current) {
-              return current;
-            }
-            nameFromLookup.current = true;
-            return { ...current, name: hitName };
-          });
-        }
-        if (hitSize) {
-          const currentSize =
-            sizePick === OTHER ? sizeNew.trim() : sizePick;
-          if (currentSize === "" || sizeFromLookup.current) {
-            sizeFromLookup.current = true;
-            if (sizes.includes(hitSize)) {
-              setSizePick(hitSize);
-              setSizeNew("");
-            } else {
-              setSizePick(OTHER);
-              setSizeNew(hitSize);
-            }
-          }
-        }
-        if (hitName) setCatalogueHint(`Found in catalogue: ${hitName}`);
+        if (typeof data.name !== "string" || !data.name) return;
+        if (data.barcode && data.barcode !== code) return;
+        // An existing stock line has its own pop-up. Do not stack another one.
+        if (!editing && findBarcodeDuplicate(products, code)) return;
+        const source =
+          data.source === "firecrawl" ? "firecrawl" : "catalogue";
+        setPendingLookup({
+          found: true,
+          barcode: data.barcode ?? code,
+          name: data.name,
+          brand: typeof data.brand === "string" ? data.brand : null,
+          size: typeof data.size === "string" ? data.size : null,
+          imageUrl: typeof data.imageUrl === "string" ? data.imageUrl : null,
+          source,
+          sourceUrl: typeof data.sourceUrl === "string" ? data.sourceUrl : null,
+        });
       })
       .catch(() => {
         if (controller.signal.aborted) return;
         setCataloguePending(false);
-        setCatalogueHint(null);
       });
     return () => controller.abort();
     // The size list is read once per edit, so it is safe to read here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [form.barcode]);
+
+  useEffect(() => {
+    if (!lookupMissedBarcode || editing) {
+      setPackPhotoReady(null);
+      return;
+    }
+    let cancelled = false;
+    setPackPhotoReady(null);
+    fetch("/api/pack-photo", { method: "GET" })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("status check failed");
+        return response.json() as Promise<{ configured?: unknown }>;
+      })
+      .then((data) => {
+        if (cancelled) return;
+        setPackPhotoReady(data?.configured === true);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setPackPhotoReady(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [lookupMissedBarcode, editing]);
 
   function set<K extends keyof FormState>(key: K, value: string) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -278,11 +321,134 @@ export function ProductForm({
     setScanError(null);
     set("barcode", code);
     setError(null);
+    setPendingLookup(null);
     // Close the scan pop-up first, so only one pop-up is ever mounted.
     setScanning(false);
     if (!editing) {
       const hit = findBarcodeDuplicate(products, code);
       if (hit) setExistingHit(hit);
+    }
+  }
+
+  /** Only a staff tap applies a lookup result to the form. */
+  function confirmLookup() {
+    const hit = pendingLookup;
+    if (!hit) return;
+    setPendingLookup(null);
+    if (hit.name) {
+      setForm((current) => ({ ...current, name: hit.name ?? current.name }));
+    }
+    const hitSize = hit.size?.trim() ?? "";
+    if (hitSize) {
+      if (sizes.includes(hitSize)) {
+        setSizePick(hitSize);
+        setSizeNew("");
+      } else {
+        setSizePick(OTHER);
+        setSizeNew(hitSize);
+      }
+    }
+    setError(null);
+  }
+
+  /** Only a staff tap applies the pack-photo details to the form. */
+  function confirmPhotoRead() {
+    const hit = pendingPhoto;
+    if (!hit) return;
+    setPendingPhoto(null);
+    const hitSize = hit.size.trim();
+    if (hitSize) {
+      if (sizes.includes(hitSize)) {
+        setSizePick(hitSize);
+        setSizeNew("");
+      } else {
+        setSizePick(OTHER);
+        setSizeNew(hitSize);
+      }
+    }
+    const expiry =
+      hit.expiry && parseCalendarDate(hit.expiry) !== null ? hit.expiry : "";
+    setForm((current) => ({
+      ...current,
+      name: hit.name || current.name,
+      expiry: expiry || current.expiry,
+    }));
+    setError(null);
+  }
+
+  function editPhotoRead() {
+    const hit = pendingPhoto;
+    setPendingPhoto(null);
+    window.setTimeout(() => {
+      if (!hit?.name.trim()) nameInputRef.current?.focus();
+      else if (!hit.size.trim()) sizeSelectRef.current?.focus();
+      else if (!hit.expiry.trim()) expiryInputRef.current?.focus();
+      else nameInputRef.current?.focus();
+    }, 0);
+  }
+
+  function openPackPhotoPicker() {
+    setPackPhotoError(null);
+    if (packPhotoInputRef.current) packPhotoInputRef.current.value = "";
+    packPhotoInputRef.current?.click();
+  }
+
+  async function handlePackPhotoFile(file: File | null) {
+    if (!file) return;
+    const pickId = ++packPhotoPickId.current;
+    setPackPhotoError(null);
+    setPackPhotoPending(true);
+    try {
+      const dataUrl = await compressPackPhoto(file);
+      if (pickId !== packPhotoPickId.current) return;
+      const response = await fetch("/api/pack-photo", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ image: dataUrl }),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        name?: unknown;
+        size?: unknown;
+        expiry?: unknown;
+        error?: unknown;
+        message?: unknown;
+      } | null;
+      if (pickId !== packPhotoPickId.current) return;
+      if (!response.ok) {
+        const message =
+          typeof data?.message === "string" && data.message.trim()
+            ? data.message.trim()
+            : "The photo could not be read. Try again or type the details.";
+        if (response.status === 503 || data?.error === "not_configured") {
+          setPackPhotoReady(false);
+        }
+        setPackPhotoError(message);
+        return;
+      }
+      setPendingPhoto({
+        name:
+          typeof data?.name === "string"
+            ? data.name.trim().slice(0, 120)
+            : "",
+        size:
+          typeof data?.size === "string"
+            ? data.size.trim().slice(0, 40)
+            : "",
+        expiry: typeof data?.expiry === "string" ? data.expiry.trim() : "",
+      });
+    } catch (caught) {
+      if (pickId !== packPhotoPickId.current) return;
+      const known = caught instanceof Error ? caught.message : "";
+      setPackPhotoError(
+        known && !/fetch|network/i.test(known)
+          ? known
+          : "The photo could not be read. Check your connection and try again.",
+      );
+    } finally {
+      if (pickId === packPhotoPickId.current) {
+        setPackPhotoPending(false);
+        if (packPhotoInputRef.current) packPhotoInputRef.current.value = "";
+      }
     }
   }
 
@@ -318,6 +484,14 @@ export function ProductForm({
     setScanning(false);
     setScanError(null);
     setExistingHit(null);
+    setPendingLookup(null);
+    setLookupMissedBarcode(null);
+    setPackPhotoReady(null);
+    setPackPhotoPending(false);
+    setPackPhotoError(null);
+    setPendingPhoto(null);
+    packPhotoPickId.current += 1;
+    if (packPhotoInputRef.current) packPhotoInputRef.current.value = "";
     setError(null);
   }
 
@@ -481,9 +655,9 @@ export function ProductForm({
         <label className="field">
           <span>Product name *</span>
           <input
+            ref={nameInputRef}
             value={form.name}
             onChange={(event) => {
-              nameFromLookup.current = false;
               set("name", event.target.value);
             }}
             placeholder="Clover Full Cream Milk"
@@ -493,10 +667,10 @@ export function ProductForm({
         <div className="field">
           <span>Size</span>
           <select
+            ref={sizeSelectRef}
             value={sizePick}
             aria-label="Size"
             onChange={(event) => {
-              sizeFromLookup.current = false;
               setSizePick(event.target.value);
             }}
           >
@@ -515,7 +689,6 @@ export function ProductForm({
               placeholder="500 ml"
               maxLength={40}
               onChange={(event) => {
-                sizeFromLookup.current = false;
                 setSizeNew(event.target.value);
               }}
             />
@@ -609,6 +782,7 @@ export function ProductForm({
         <div className="field">
           <span>Use by date</span>
           <input
+            ref={expiryInputRef}
             type="date"
             aria-label="Use by date"
             value={form.expiry}
@@ -706,6 +880,25 @@ export function ProductForm({
         />
       ) : null}
 
+      {!existingHit && pendingLookup ? (
+        <LookupConfirmSheet
+          hit={pendingLookup}
+          onConfirm={confirmLookup}
+          onClose={() => setPendingLookup(null)}
+          returnFocus={() => barcodeInputRef.current?.focus()}
+        />
+      ) : null}
+
+      {!existingHit && !pendingLookup && pendingPhoto ? (
+        <PackPhotoConfirmSheet
+          details={pendingPhoto}
+          onConfirm={confirmPhotoRead}
+          onClose={() => setPendingPhoto(null)}
+          onEdit={editPhotoRead}
+          returnFocus={() => barcodeInputRef.current?.focus()}
+        />
+      ) : null}
+
       {duplicate && mergedPreview ? (
         <div className="alert alert--warn">
           <p>
@@ -740,8 +933,58 @@ export function ProductForm({
       ) : null}
 
       {error ? <p className="alert alert--error">{error}</p> : null}
-      {cataloguePending ? <p className="muted small">Looking up catalogue…</p> : null}
-      {catalogueHint ? <p className="muted small">{catalogueHint}</p> : null}
+      {cataloguePending ? <p className="muted small">Looking up product…</p> : null}
+      {!editing && lookupMissedBarcode ? (
+        <div className="pack-photo">
+          <p className="alert alert--soft">
+            No match for barcode {lookupMissedBarcode}. Photo the pack label
+            and we will read the name, size and expiry date.
+          </p>
+          <button
+            type="button"
+            className="btn btn--primary pack-photo__btn"
+            disabled={
+              packPhotoReady !== true ||
+              packPhotoPending ||
+              busy ||
+              photoPending
+            }
+            onClick={openPackPhotoPicker}
+          >
+            {packPhotoPending ? "Reading photo…" : "Photo the pack"}
+          </button>
+          <input
+            ref={packPhotoInputRef}
+            className="pack-photo__input"
+            type="file"
+            accept="image/*"
+            capture="environment"
+            aria-label="Photo of the pack label"
+            onChange={(event) =>
+              void handlePackPhotoFile(event.target.files?.[0] ?? null)
+            }
+          />
+          {packPhotoReady === null ? (
+            <p className="muted small">Checking photo read…</p>
+          ) : null}
+          {packPhotoReady === false && !packPhotoError ? (
+            <p className="alert alert--error" role="status">
+              Photo read is not set up. Ask the owner to add GEMINI_API_KEY.
+            </p>
+          ) : null}
+          {packPhotoReady === true && !packPhotoError ? (
+            <p className="field__hint">
+              Take one clear photo of the label and the expiry date. The photo
+              is not saved.
+            </p>
+          ) : null}
+          {packPhotoError ? (
+            <p className="alert alert--error" role="alert">
+              {packPhotoError}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
       {saved && !error ? (
         <p className="alert alert--ok">Product saved.</p>
       ) : null}

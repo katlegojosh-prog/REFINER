@@ -1,15 +1,15 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 
-export type CatalogueLookup = {
-  found: boolean;
-  barcode: string | null;
-  name: string | null;
-  brand: string | null;
-  size: string | null;
-  imageUrl: string | null;
-};
+import type { ProductLookupHit } from "../src/lib/productLookup";
 
-const CACHE_TTL_MS = 5 * 60 * 1000;
+export type CatalogueLookup = ProductLookupHit;
+
+const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+const MISS_TTL_MS = 60 * 60 * 1000;
+const FIRECRAWL_BASE = "https://api.firecrawl.dev/v2";
+const FIRECRAWL_TIMEOUT_MS = 6_000;
+const FIRECRAWL_RESULT_LIMIT = 3;
+
 const cache = new Map<string, { expires: number; value: CatalogueLookup }>();
 
 export function resetCache(): void {
@@ -30,13 +30,40 @@ export function cleanBarcode(value: unknown): string | null {
   return text;
 }
 
+function emptyLookup(
+  barcode: string | null,
+  source: CatalogueLookup["source"] = null,
+  sourceUrl: string | null = null,
+): CatalogueLookup {
+  return {
+    found: false,
+    barcode,
+    name: null,
+    brand: null,
+    size: null,
+    imageUrl: null,
+    source,
+    sourceUrl,
+  };
+}
+
 function sendJson(response: ServerResponse, status: number, payload: unknown): void {
   response.statusCode = status;
   response.setHeader("content-type", "application/json");
   response.end(JSON.stringify(payload));
 }
 
-async function readBody(req: IncomingMessage): Promise<string> {
+function sendLookup(response: ServerResponse, status: number, value: CatalogueLookup): void {
+  sendJson(response, status, value);
+}
+
+type RequestWithBody = IncomingMessage & { body?: unknown };
+
+/** Vercel often pre-parses the body; otherwise read the stream ourselves. */
+async function readBody(req: RequestWithBody): Promise<string> {
+  if (typeof req.body === "string") return req.body;
+  if (req.body && typeof req.body === "object") return JSON.stringify(req.body);
+
   const chunks: Buffer[] = [];
   for await (const chunk of req) {
     chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : (chunk as Buffer));
@@ -59,6 +86,300 @@ function serviceKey(): string {
   );
 }
 
+/** Firecrawl's key is server-only. Never read a VITE_ variable for it. */
+function firecrawlKey(): string {
+  return envValue("FIRECRAWL_API_KEY");
+}
+
+type SupabaseRow = {
+  barcode?: string;
+  name?: string | null;
+  brand?: string | null;
+  size?: string | null;
+  image_url?: string | null;
+};
+
+async function lookupCatalogue(
+  url: string,
+  key: string,
+  barcode: string,
+): Promise<CatalogueLookup | null> {
+  try {
+    const endpoint = `${url.replace(/\/+$/, "")}/rest/v1/catalogue_products?barcode=eq.${barcode}&select=barcode,name,brand,size,image_url&limit=1`;
+    const res = await fetch(endpoint, {
+      method: "GET",
+      headers: {
+        apikey: key,
+        Authorization: `Bearer ${key}`,
+      },
+    });
+
+    if (!res.ok) return null;
+
+    const rows = (await res.json().catch(() => [])) as SupabaseRow[];
+    const row = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+    if (!row) return null;
+
+    return {
+      found: true,
+      barcode,
+      name: typeof row.name === "string" ? row.name : null,
+      brand: typeof row.brand === "string" ? row.brand : null,
+      size: typeof row.size === "string" ? row.size : null,
+      imageUrl: typeof row.image_url === "string" ? row.image_url : null,
+      source: "catalogue",
+      sourceUrl: null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+type FirecrawlSearchItem = {
+  title: string;
+  description: string;
+  url: string;
+  markdown: string;
+};
+
+type FirecrawlScrape = {
+  title: string;
+  description: string;
+  markdown: string;
+};
+
+function asText(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function isWebUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
+function parseSearchItems(payload: unknown): FirecrawlSearchItem[] {
+  const data =
+    payload && typeof payload === "object"
+      ? (payload as { data?: unknown }).data
+      : null;
+  const lists: unknown[] = [];
+  if (Array.isArray(data)) {
+    lists.push(data);
+  } else if (data && typeof data === "object") {
+    for (const key of ["web", "results", "news"]) {
+      const value = (data as Record<string, unknown>)[key];
+      if (Array.isArray(value)) lists.push(value);
+    }
+  }
+
+  const items: FirecrawlSearchItem[] = [];
+  for (const entry of lists.flat()) {
+    if (!entry || typeof entry !== "object") continue;
+    const row = entry as Record<string, unknown>;
+    const metadata =
+      row.metadata && typeof row.metadata === "object"
+        ? (row.metadata as Record<string, unknown>)
+        : {};
+    const url = asText(row.url) || asText(metadata.sourceURL) || asText(metadata.url);
+    if (!isWebUrl(url)) continue;
+    const title = asText(row.title) || asText(metadata.title);
+    const description =
+      asText(row.description) ||
+      asText(row.snippet) ||
+      asText(metadata.description);
+    items.push({
+      title,
+      description,
+      url,
+      markdown: asText(row.markdown),
+    });
+  }
+  return items;
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function firecrawlSearch(
+  key: string,
+  barcode: string,
+): Promise<FirecrawlSearchItem[]> {
+  try {
+    const res = await fetchWithTimeout(
+      `${FIRECRAWL_BASE}/search`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          Authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify({
+          query: `${barcode} product`,
+          limit: FIRECRAWL_RESULT_LIMIT,
+        }),
+      },
+      FIRECRAWL_TIMEOUT_MS,
+    );
+    if (!res.ok) return [];
+    const payload: unknown = await res.json().catch(() => null);
+    return parseSearchItems(payload);
+  } catch {
+    return [];
+  }
+}
+
+async function firecrawlScrape(
+  key: string,
+  url: string,
+): Promise<FirecrawlScrape | null> {
+  try {
+    const res = await fetchWithTimeout(
+      `${FIRECRAWL_BASE}/scrape`,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          Authorization: `Bearer ${key}`,
+        },
+        body: JSON.stringify({
+          url,
+          formats: ["markdown"],
+          onlyMainContent: true,
+        }),
+      },
+      FIRECRAWL_TIMEOUT_MS,
+    );
+    if (!res.ok) return null;
+    const payload: unknown = await res.json().catch(() => null);
+    const data =
+      payload && typeof payload === "object"
+        ? (payload as { data?: unknown }).data
+        : null;
+    if (!data || typeof data !== "object") return null;
+    const row = data as Record<string, unknown>;
+    const metadata =
+      row.metadata && typeof row.metadata === "object"
+        ? (row.metadata as Record<string, unknown>)
+        : {};
+    return {
+      title: asText(metadata.title),
+      description: asText(metadata.description),
+      markdown: asText(row.markdown) || asText(row.content),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function containsBarcode(text: string, barcode: string): boolean {
+  return text.includes(barcode);
+}
+
+function cleanProductTitle(raw: string, barcode: string): string {
+  let title = raw.replace(/\s+/g, " ").trim();
+  if (!title) return "";
+  title = title.replace(new RegExp(barcode, "g"), " ");
+  const parts = title
+    .split(/\s+[|–—]\s+|\s+-\s+|::/)
+    .map((part) => part.trim())
+    .filter((part) => /[A-Za-z]/.test(part));
+  const longest = parts.sort((a, b) => b.length - a.length)[0] ?? title;
+  return longest
+    .replace(/\s+/g, " ")
+    .replace(/^[\s:,-]+|[\s:,-]+$/g, "")
+    .slice(0, 120)
+    .trim();
+}
+
+const SIZE_PATTERN =
+  /\b(?:\d+\s*[x×]\s*)?\d+(?:[.,]\d+)?\s?(?:kg|g|mg|ml|cl|l)\b/i;
+
+function extractSize(...parts: string[]): string | null {
+  const text = parts.filter(Boolean).join(" ");
+  const match = text.match(SIZE_PATTERN);
+  if (!match) return null;
+  const size = match[0].replace(/\s+/g, " ").trim().slice(0, 40);
+  return size || null;
+}
+
+async function lookupFirecrawl(
+  key: string,
+  barcode: string,
+): Promise<CatalogueLookup | null> {
+  const items = await firecrawlSearch(key, barcode);
+  if (items.length === 0) return null;
+
+  const snippetHasBarcode = (item: FirecrawlSearchItem): boolean =>
+    containsBarcode(
+      `${item.title}\n${item.description}\n${item.url}\n${item.markdown}`,
+      barcode,
+    );
+
+  // Prefer a result whose own snippet shows the barcode. If none do, scrape the
+  // first result and check the page itself before trusting it.
+  const best = items.find(snippetHasBarcode) ?? items[0];
+  if (!best) return null;
+
+  const scraped = await firecrawlScrape(key, best.url);
+  const pageText = [
+    best.title,
+    best.description,
+    best.url,
+    best.markdown,
+    scraped?.title ?? "",
+    scraped?.description ?? "",
+    scraped?.markdown ?? "",
+  ].join("\n");
+
+  // The barcode is the identity check. A page that never shows it is not a hit.
+  if (!containsBarcode(pageText, barcode)) return null;
+
+  const rawTitle = best.title || scraped?.title || scraped?.description || "";
+  const name = cleanProductTitle(rawTitle, barcode);
+  if (!name) return null;
+
+  const size = extractSize(
+    best.title,
+    scraped?.title ?? "",
+    best.description,
+    scraped?.description ?? "",
+    (scraped?.markdown ?? "").slice(0, 5_000),
+  );
+
+  return {
+    found: true,
+    barcode,
+    name,
+    brand: null,
+    size,
+    imageUrl: null,
+    source: "firecrawl",
+    sourceUrl: best.url,
+  };
+}
+
+function cacheValue(barcode: string, value: CatalogueLookup, miss: boolean): void {
+  cache.set(barcode, {
+    expires: Date.now() + (miss ? MISS_TTL_MS : CACHE_TTL_MS),
+    value,
+  });
+}
+
 export default async function handler(
   request: IncomingMessage,
   response: ServerResponse,
@@ -72,115 +393,58 @@ export default async function handler(
 
   let barcode: unknown = null;
   try {
-    const raw = await readBody(request);
+    const raw = await readBody(request as RequestWithBody);
     if (raw) {
       const parsed = JSON.parse(raw) as { barcode?: unknown };
       barcode = parsed?.barcode ?? null;
     }
   } catch {
-    sendJson(response, 400, {
-      found: false,
-      barcode: null,
-      name: null,
-      brand: null,
-      size: null,
-      imageUrl: null,
-    });
+    sendLookup(response, 400, emptyLookup(null));
     return;
   }
 
   const cleaned = cleanBarcode(barcode);
   if (!cleaned) {
-    sendJson(response, 400, {
-      found: false,
-      barcode: null,
-      name: null,
-      brand: null,
-      size: null,
-      imageUrl: null,
-    });
+    sendLookup(response, 400, emptyLookup(null));
     return;
   }
 
   const cached = cache.get(cleaned);
   if (cached && cached.expires > Date.now()) {
-    sendJson(response, 200, cached.value);
+    sendLookup(response, 200, cached.value);
     return;
   }
 
   const url = supabaseUrl();
   const key = serviceKey();
-  if (!url || !key) {
-    sendJson(response, 500, {
-      found: false,
-      barcode: cleaned,
-      name: null,
-      brand: null,
-      size: null,
-      imageUrl: null,
-    });
+  const webKey = firecrawlKey();
+  const catalogueReady = Boolean(url && key);
+  const webReady = Boolean(webKey);
+
+  if (!catalogueReady && !webReady) {
+    sendLookup(response, 500, emptyLookup(cleaned));
     return;
   }
 
-  try {
-    const endpoint = `${url.replace(/\/+$/, "")}/rest/v1/catalogue_products?barcode=eq.${cleaned}&select=barcode,name,brand,size,image_url&limit=1`;
-    const res = await fetch(endpoint, {
-      method: "GET",
-      headers: {
-        apikey: key,
-        Authorization: `Bearer ${key}`,
-      },
-    });
-
-    if (!res.ok) {
-      sendJson(response, 502, {
-        found: false,
-        barcode: cleaned,
-        name: null,
-        brand: null,
-        size: null,
-        imageUrl: null,
-      });
+  if (catalogueReady) {
+    const hit = await lookupCatalogue(url, key, cleaned);
+    if (hit) {
+      cacheValue(cleaned, hit, false);
+      sendLookup(response, 200, hit);
       return;
     }
-
-    const rows = (await res.json().catch(() => [])) as Array<{
-      barcode?: string;
-      name?: string | null;
-      brand?: string | null;
-      size?: string | null;
-      image_url?: string | null;
-    }>;
-    const row = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
-    const value: CatalogueLookup = row
-      ? {
-          found: true,
-          barcode: cleaned,
-          name: typeof row.name === "string" ? row.name : null,
-          brand: typeof row.brand === "string" ? row.brand : null,
-          size: typeof row.size === "string" ? row.size : null,
-          imageUrl:
-            typeof row.image_url === "string" ? row.image_url : null,
-        }
-      : {
-          found: false,
-          barcode: cleaned,
-          name: null,
-          brand: null,
-          size: null,
-          imageUrl: null,
-        };
-
-    cache.set(cleaned, { expires: Date.now() + CACHE_TTL_MS, value });
-    sendJson(response, 200, value);
-  } catch {
-    sendJson(response, 502, {
-      found: false,
-      barcode: cleaned,
-      name: null,
-      brand: null,
-      size: null,
-      imageUrl: null,
-    });
   }
+
+  if (webReady) {
+    const hit = await lookupFirecrawl(webKey, cleaned);
+    if (hit) {
+      cacheValue(cleaned, hit, false);
+      sendLookup(response, 200, hit);
+      return;
+    }
+  }
+
+  const miss = emptyLookup(cleaned);
+  cacheValue(cleaned, miss, true);
+  sendLookup(response, 200, miss);
 }

@@ -4,7 +4,14 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Product, ProductInput } from "../data/types";
 import { formatMoney } from "../lib/format";
-import { ExistingProductSheet, ScanSheet } from "./ProductPopups";
+import type { PackPhotoDetails } from "../lib/packPhotoRead";
+import type { ProductLookupHit } from "../lib/productLookup";
+import {
+  ExistingProductSheet,
+  LookupConfirmSheet,
+  PackPhotoConfirmSheet,
+  ScanSheet,
+} from "./ProductPopups";
 
 function product(overrides: Partial<Product> = {}): Product {
   return {
@@ -39,6 +46,33 @@ function input(overrides: Partial<ProductInput> = {}): ProductInput {
     note: "New delivery",
     ...overrides,
   };
+}
+
+function lookupHit(overrides: Partial<ProductLookupHit> = {}): ProductLookupHit {
+  return {
+    found: true,
+    barcode: "6001234567890",
+    name: "Bakers Salticrax 200g",
+    brand: null,
+    size: "200g",
+    imageUrl: null,
+    source: "firecrawl",
+    sourceUrl: "https://www.spar.co.za/p/123",
+    ...overrides,
+  };
+}
+
+function renderLookup(
+  overrides: Partial<Parameters<typeof LookupConfirmSheet>[0]> = {},
+) {
+  return renderToStaticMarkup(
+    createElement(LookupConfirmSheet, {
+      hit: lookupHit(),
+      onConfirm: () => {},
+      onClose: () => {},
+      ...overrides,
+    }),
+  );
 }
 
 function renderExisting(
@@ -158,5 +192,101 @@ describe("ExistingProductSheet", () => {
     const html = renderExisting({ busy: true });
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Merge 3 into that line/);
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Add as a second line/);
+  });
+});
+
+describe("LookupConfirmSheet", () => {
+  it("shows a web result and asks staff to confirm before using it", () => {
+    const onConfirm = vi.fn();
+    const onClose = vi.fn();
+    const html = renderToStaticMarkup(
+      createElement(LookupConfirmSheet, {
+        hit: lookupHit(),
+        onConfirm,
+        onClose,
+      }),
+    );
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('aria-modal="true"');
+    expect(html).toContain('aria-labelledby="lookup-title"');
+    expect(html).toContain('<h2 id="lookup-title">Use this product?</h2>');
+    expect(html).toContain("Bakers Salticrax 200g");
+    expect(html).toContain("6001234567890");
+    expect(html).toContain("200g");
+    expect(html).toContain("Web search (spar.co.za)");
+    expect(html).toContain("Check the pack before you use it.");
+    expect(html).toContain("Use these details");
+    expect(html).toContain("Ignore");
+    expect(html).not.toContain('type="submit"');
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("shows a catalogue result with its brand and source", () => {
+    const html = renderLookup({
+      hit: lookupHit({
+        brand: "Bakers",
+        source: "catalogue",
+        sourceUrl: null,
+      }),
+    });
+    expect(html).toContain("Bakers");
+    expect(html).toContain("Shop catalogue");
+    expect(html).toContain("shop catalogue");
+    expect(html).not.toContain("web search");
+  });
+});
+
+describe("PackPhotoConfirmSheet", () => {
+  function renderPhoto(
+    details: PackPhotoDetails,
+    overrides: Partial<Parameters<typeof PackPhotoConfirmSheet>[0]> = {},
+  ) {
+    return renderToStaticMarkup(
+      createElement(PackPhotoConfirmSheet, {
+        details,
+        onConfirm: () => {},
+        onClose: () => {},
+        onEdit: () => {},
+        ...overrides,
+      }),
+    );
+  }
+
+  it("shows all three fields with Use, Edit and Ignore", () => {
+    const onConfirm = vi.fn();
+    const onClose = vi.fn();
+    const onEdit = vi.fn();
+    const html = renderPhoto(
+      { name: "Bakers Salticrax", size: "200 g", expiry: "2027-06-30" },
+      { onConfirm, onClose, onEdit },
+    );
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('aria-modal="true"');
+    expect(html).toContain('<h2 id="pack-photo-title">Use these details?</h2>');
+    expect(html).toContain("Bakers Salticrax");
+    expect(html).toContain("200 g");
+    expect(html).toContain("2027-06-30");
+    expect(html).toContain("Use these details");
+    expect(html).toMatch(/>Edit</);
+    expect(html).toMatch(/>Ignore</);
+    expect(html).not.toContain('type="submit"');
+    expect(html).not.toContain("Not readable on this photo");
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(onEdit).not.toHaveBeenCalled();
+  });
+
+  it("says which fields were not readable", () => {
+    const html = renderPhoto({ name: "Clover Full Cream Milk", size: "", expiry: "" });
+    expect(html).toContain("Clover Full Cream Milk");
+    expect(html.match(/Not readable on this photo/g)).toHaveLength(2);
+    expect(html).not.toMatch(/<button[^>]*disabled=""[^>]*>Use these details/);
+  });
+
+  it("disables Use when no field was readable", () => {
+    const html = renderPhoto({ name: "", size: "", expiry: "" });
+    expect(html.match(/Not readable on this photo/g)).toHaveLength(3);
+    expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Use these details/);
   });
 });

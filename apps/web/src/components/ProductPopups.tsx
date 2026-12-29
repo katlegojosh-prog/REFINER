@@ -3,6 +3,16 @@ import { useEffect, useRef } from "react";
 import type { Product, ProductInput } from "../data/types";
 import { mergeInput } from "../lib/duplicates";
 import { formatMoney, shortDate } from "../lib/format";
+import {
+  hasAnyPackPhotoDetails,
+  packPhotoFieldText,
+  type PackPhotoDetails,
+} from "../lib/packPhotoRead";
+import {
+  lookupSourceHost,
+  lookupSourceLabel,
+  type ProductLookupHit,
+} from "../lib/productLookup";
 import { BarcodeScanner } from "./BarcodeScanner";
 
 /**
@@ -256,6 +266,202 @@ export function ExistingProductSheet({
               onClick={onClose}
             >
               Add as a second line
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type LookupSheetProps = {
+  hit: ProductLookupHit;
+  onConfirm: () => void;
+  onClose: () => void;
+  returnFocus?: () => void;
+};
+
+export function LookupConfirmSheet({
+  hit,
+  onConfirm,
+  onClose,
+  returnFocus,
+}: LookupSheetProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const host = lookupSourceHost(hit.sourceUrl);
+  const source = host
+    ? `${lookupSourceLabel(hit.source)} (${host})`
+    : lookupSourceLabel(hit.source);
+
+  useDialog(true, onClose, panelRef, closeRef, returnFocus);
+
+  return (
+    <div
+      className="sheet lookup-sheet"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="lookup-title"
+    >
+      <button
+        type="button"
+        className="sheet__backdrop"
+        aria-label="Dismiss pop-up"
+        tabIndex={-1}
+        onClick={onClose}
+      />
+      <div className="sheet__panel" ref={panelRef}>
+        <header className="sheet__head">
+          <h2 id="lookup-title">Use this product?</h2>
+          <button
+            ref={closeRef}
+            type="button"
+            className="icon-btn"
+            aria-label="Close product lookup"
+            onClick={onClose}
+          >
+            Close
+          </button>
+        </header>
+        <div className="sheet__body">
+          <p className="existing__merge">
+            {hit.source === "firecrawl"
+              ? "This comes from a web search. Check the pack before you use it."
+              : "This comes from the shop catalogue. Check the pack before you use it."}
+          </p>
+          <dl className="existing__grid">
+            <div>
+              <dt>Name</dt>
+              <dd>{hit.name || "No name found"}</dd>
+            </div>
+            <div>
+              <dt>Barcode</dt>
+              <dd>{hit.barcode || "No barcode"}</dd>
+            </div>
+            {hit.brand ? (
+              <div>
+                <dt>Brand</dt>
+                <dd>{hit.brand}</dd>
+              </div>
+            ) : null}
+            {hit.size ? (
+              <div>
+                <dt>Size</dt>
+                <dd>{hit.size}</dd>
+              </div>
+            ) : null}
+            <div>
+              <dt>Source</dt>
+              <dd>{source}</dd>
+            </div>
+          </dl>
+          <p className="existing__merge">
+            Use these details fills the name and size in the form. You can edit
+            them after.
+          </p>
+          <div className="form__actions existing__actions">
+            <button
+              type="button"
+              className="btn btn--primary"
+              onClick={onConfirm}
+            >
+              Use these details
+            </button>
+            <button
+              type="button"
+              className="btn btn--ghost"
+              onClick={onClose}
+            >
+              Ignore
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type PackPhotoSheetProps = {
+  details: PackPhotoDetails;
+  onConfirm: () => void;
+  onClose: () => void;
+  onEdit: () => void;
+  returnFocus?: () => void;
+};
+
+export function PackPhotoConfirmSheet({
+  details,
+  onConfirm,
+  onClose,
+  onEdit,
+  returnFocus,
+}: PackPhotoSheetProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const canUse = hasAnyPackPhotoDetails(details);
+
+  useDialog(true, onClose, panelRef, closeRef, returnFocus);
+
+  return (
+    <div
+      className="sheet pack-photo-sheet"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="pack-photo-title"
+    >
+      <button
+        type="button"
+        className="sheet__backdrop"
+        aria-label="Dismiss pop-up"
+        tabIndex={-1}
+        onClick={onClose}
+      />
+      <div className="sheet__panel" ref={panelRef}>
+        <header className="sheet__head">
+          <h2 id="pack-photo-title">Use these details?</h2>
+          <button
+            ref={closeRef}
+            type="button"
+            className="icon-btn"
+            aria-label="Close photo details"
+            onClick={onClose}
+          >
+            Close
+          </button>
+        </header>
+        <div className="sheet__body">
+          <p className="existing__merge">
+            These details come from the pack photo. Check the pack before you use
+            them. A field that was not readable stays empty.
+          </p>
+          <dl className="existing__grid">
+            <div>
+              <dt>Name</dt>
+              <dd>{packPhotoFieldText(details.name)}</dd>
+            </div>
+            <div>
+              <dt>Size</dt>
+              <dd>{packPhotoFieldText(details.size)}</dd>
+            </div>
+            <div>
+              <dt>Expiry date</dt>
+              <dd>{packPhotoFieldText(details.expiry)}</dd>
+            </div>
+          </dl>
+          <div className="form__actions existing__actions">
+            <button
+              type="button"
+              className="btn btn--primary"
+              disabled={!canUse}
+              onClick={onConfirm}
+            >
+              Use these details
+            </button>
+            <button type="button" className="btn" onClick={onEdit}>
+              Edit
+            </button>
+            <button type="button" className="btn btn--ghost" onClick={onClose}>
+              Ignore
             </button>
           </div>
         </div>
