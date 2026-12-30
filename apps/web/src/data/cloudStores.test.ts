@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { roleFor } from "@refiner/contract";
 
+import { OWNER_LOCKED_MESSAGE } from "../lib/team";
 import type { Member, Store } from "./types";
 
 type Row = Record<string, unknown>;
@@ -87,6 +88,14 @@ class FakeQuery {
   }
 }
 
+function displayName(row: Row | undefined): string {
+  if (!row) return "";
+  for (const value of [row.full_name, row.name, row.email]) {
+    if (typeof value === "string" && value.trim()) return value.trim();
+  }
+  return typeof row.id === "string" ? row.id.slice(0, 8) : "";
+}
+
 function fakeClient(tables: FakeTables) {
   return {
     auth: {
@@ -101,6 +110,38 @@ function fakeClient(tables: FakeTables) {
     },
     from(table: string) {
       return new FakeQuery(tables, table);
+    },
+    rpc(name: string, args?: Record<string, unknown>) {
+      if (name !== "list_team_members") {
+        return Promise.resolve({ data: null, error: { message: `unknown rpc ${name}` } });
+      }
+      const error = tables.errors?.list_team_members;
+      if (error) return Promise.resolve({ data: null, error });
+      const storeId = args?.p_store_id;
+      const profiles = (tables.profiles ?? []).filter((p) => p.store_id === storeId);
+      const rows: Row[] = [];
+      for (const profile of profiles) {
+        if (String(profile.role ?? "").toLowerCase() !== "owner") continue;
+        rows.push({
+          user_id: profile.id,
+          role: "owner",
+          name: displayName(profile),
+          email: typeof profile.email === "string" ? profile.email : "",
+        });
+      }
+      for (const membership of tables.store_members ?? []) {
+        if (membership.store_id !== storeId) continue;
+        if (rows.some((row) => row.user_id === membership.user_id)) continue;
+        const profile = profiles.find((p) => p.id === membership.user_id);
+        rows.push({
+          user_id: membership.user_id,
+          role: String(membership.role ?? "").toLowerCase(),
+          name: displayName(profile),
+          email:
+            profile && typeof profile.email === "string" ? profile.email : "",
+        });
+      }
+      return Promise.resolve({ data: rows, error: null });
     },
   };
 }
@@ -155,9 +196,30 @@ const STAFF_UID = "uid_staff";
 function tables(overrides: FakeTables = {}): FakeTables {
   return {
     profiles: [
-      { id: OWNER_UID, store_id: STORE_ID, role: "Owner" },
-      { id: MANAGER_UID, store_id: STORE_ID, role: "Manager" },
-      { id: STAFF_UID, store_id: STORE_ID, role: "Staff" },
+      {
+        id: OWNER_UID,
+        store_id: STORE_ID,
+        role: "Owner",
+        full_name: "Katlego Mothiba",
+        name: "Katlego Mothiba",
+        email: "katlegojosh@gmail.com",
+      },
+      {
+        id: MANAGER_UID,
+        store_id: STORE_ID,
+        role: "Manager",
+        full_name: "Sipho Dlamini",
+        name: "Sipho Dlamini",
+        email: "manager@sediba.example",
+      },
+      {
+        id: STAFF_UID,
+        store_id: STORE_ID,
+        role: "Staff",
+        full_name: "Lerato Nkosi",
+        name: "Lerato Nkosi",
+        email: "staff@sediba.example",
+      },
     ],
     stores: [{ id: STORE_ID, name: "Default store" }],
     store_members: [
@@ -314,7 +376,12 @@ describe("cloud store reads by profile", () => {
     hoisted.client = fakeClient(
       tables({
         profiles: [
-          { id: MANAGER_UID, store_id: STORE_ID, role: "Manager" },
+          {
+            id: MANAGER_UID,
+            store_id: STORE_ID,
+            role: "Manager",
+            full_name: "Sipho Dlamini",
+          },
         ],
       }),
     );
@@ -331,5 +398,164 @@ describe("cloud store reads by profile", () => {
     expect(store.ownerId).toBe("");
     expect(store.ownerId).not.toBe(MANAGER_UID);
     expect(roleFor(store, MANAGER_UID, members)).toBe("manager");
+  });
+
+  it("owner with no store_members row still gets in as owner", async () => {
+    hoisted.client = fakeClient(
+      tables({
+        store_members: [],
+      }),
+    );
+    const repository = createCloudRepository(
+      OWNER_UID,
+      "katlegojosh@gmail.com",
+      "Katlego Mothiba",
+      vi.fn(),
+    );
+
+    const stores = await repository.listStores(OWNER_UID);
+    expect(stores).toHaveLength(1);
+    expect(stores[0]?.id).toBe(STORE_ID);
+
+    const store = await readStore(repository, STORE_ID);
+    const members = await readMembers(repository, STORE_ID);
+
+    expect(store.ownerId).toBe(OWNER_UID);
+    expect(store.ownerName).toBe("Katlego Mothiba");
+    expect(members).toEqual([]);
+    expect(roleFor(store, OWNER_UID, members)).toBe("owner");
+  });
+
+  it("members show names, never ids, with full_name then name then email then short id", async () => {
+    hoisted.client = fakeClient(
+      tables({
+        profiles: [
+          {
+            id: OWNER_UID,
+            store_id: STORE_ID,
+            role: "Owner",
+            full_name: "Katlego Mothiba",
+            name: "Katlego",
+            email: "katlegojosh@gmail.com",
+          },
+          {
+            id: MANAGER_UID,
+            store_id: STORE_ID,
+            role: "Manager",
+            full_name: "Sipho Dlamini",
+            name: "Sipho",
+            email: "manager@sediba.example",
+          },
+          {
+            id: STAFF_UID,
+            store_id: STORE_ID,
+            role: "Staff",
+            full_name: null,
+            name: "Lerato Nkosi",
+            email: "staff@sediba.example",
+          },
+          {
+            id: "uid_email_only",
+            store_id: STORE_ID,
+            role: "Staff",
+            full_name: null,
+            name: null,
+            email: "emailonly@sediba.example",
+          },
+          {
+            id: "uid_nothing_known",
+            store_id: STORE_ID,
+            role: "Staff",
+            full_name: null,
+            name: null,
+            email: null,
+          },
+        ],
+        store_members: [
+          {
+            store_id: STORE_ID,
+            user_id: OWNER_UID,
+            role: "owner",
+            created_at: "2026-12-30T00:00:00.000Z",
+          },
+          {
+            store_id: STORE_ID,
+            user_id: MANAGER_UID,
+            role: "manager",
+            created_at: "2026-12-17T00:00:00.000Z",
+          },
+          {
+            store_id: STORE_ID,
+            user_id: STAFF_UID,
+            role: "staff",
+            created_at: "2026-12-17T00:00:00.000Z",
+          },
+          {
+            store_id: STORE_ID,
+            user_id: "uid_email_only",
+            role: "staff",
+            created_at: "2026-12-17T00:00:00.000Z",
+          },
+          {
+            store_id: STORE_ID,
+            user_id: "uid_nothing_known",
+            role: "staff",
+            created_at: "2026-12-17T00:00:00.000Z",
+          },
+        ],
+      }),
+    );
+    const repository = createCloudRepository(
+      OWNER_UID,
+      "katlegojosh@gmail.com",
+      "Katlego Mothiba",
+      vi.fn(),
+    );
+
+    const store = await readStore(repository, STORE_ID);
+    const members = await readMembers(repository, STORE_ID);
+
+    expect(store.ownerId).toBe(OWNER_UID);
+    expect(store.ownerName).toBe("Katlego Mothiba");
+    expect(members).toHaveLength(4);
+    expect(members.map((member) => member.name)).toEqual(
+      expect.arrayContaining([
+        "Sipho Dlamini",
+        "Lerato Nkosi",
+        "emailonly@sediba.example",
+        "uid_noth",
+      ]),
+    );
+    expect(members.some((member) => member.uid === OWNER_UID)).toBe(false);
+    expect(
+      members.every((member) => (member.role as string) !== "owner"),
+    ).toBe(true);
+  });
+
+  it("refuses to remove or demote the owner", async () => {
+    hoisted.client = fakeClient(tables());
+    const repository = createCloudRepository(
+      OWNER_UID,
+      "katlegojosh@gmail.com",
+      "Katlego Mothiba",
+      vi.fn(),
+    );
+    await readStore(repository, STORE_ID);
+    const owner = {
+      id: OWNER_UID,
+      uid: OWNER_UID,
+      role: "manager",
+      schemaVersion: 4,
+      addedBy: "",
+      createdAt: "",
+      updatedAt: "",
+    } as unknown as Member;
+
+    await expect(repository.setMemberRole(STORE_ID, owner, "staff")).rejects.toThrow(
+      OWNER_LOCKED_MESSAGE,
+    );
+    await expect(repository.removeMember(STORE_ID, owner)).rejects.toThrow(
+      OWNER_LOCKED_MESSAGE,
+    );
   });
 });

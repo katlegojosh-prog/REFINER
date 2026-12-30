@@ -9,9 +9,11 @@ import {
   createAccountForTeam,
 } from "../lib/supabase";
 import { friendlyError } from "../lib/errors";
+import { isProtectedOwner, teamMemberName } from "../lib/team";
 
 type Props = {
   ownerId: string;
+  ownerName?: string;
   me: string;
   members: Member[];
   error: string | null;
@@ -25,6 +27,7 @@ type Props = {
 
 export function TeamPanel({
   ownerId,
+  ownerName,
   me,
   members,
   error,
@@ -47,6 +50,9 @@ export function TeamPanel({
   // Determine if the current user is a manager, to restrict the form.
   const userMember = members.find((m) => m.uid === me);
   const isCurrentUserManager = userMember?.role === "manager";
+  // The owner is shown in the Owner card and is never an editable Team row.
+  const editableMembers = members.filter((member) => !isProtectedOwner(ownerId, member));
+  const ownerLabel = teamMemberName({ name: ownerName, uid: ownerId });
 
   // Auto-load pending invites on mount for owner/manager
   useEffect(() => {
@@ -81,72 +87,79 @@ export function TeamPanel({
       <section className="card">
         <header className="card__head">
           <h2>Owner</h2>
-          <span className="muted small">automatic, not a membership</span>
+          <span className="muted small">one owner per shop</span>
         </header>
         <ul className="team">
           <li>
             <div>
               <strong>
-                {ownerId === me ? "You" : ownerId.slice(0, 12) + "…"}
+                {ownerLabel}
+                {ownerId === me ? " (You)" : ""}
               </strong>
-              <small>{ownerId}</small>
+              <small>The owner always has full access</small>
             </div>
             <span className="pill pill--owner">{ROLE_LABEL.owner}</span>
           </li>
         </ul>
         <p className="note">
-          The owner is whoever created the store. Because ownership is read from
-          the store document itself, there is no record anyone could write — not
-          even a manager, not even you — to hand it over or take it away.
+          The owner is the single Owner profile of this shop. The owner cannot
+          be removed or demoted, here or in the database.
         </p>
       </section>
 
       <section className="card">
         <header className="card__head">
           <h2>Team</h2>
-          <span className="muted small">{members.length} with access</span>
+          <span className="muted small">{editableMembers.length} with access</span>
         </header>
 
-        {members.length === 0 ? (
+        {editableMembers.length === 0 ? (
           <p className="empty">
-            No managers or staff yet. Only you can see this store.
+            No managers or staff yet. Only the owner can see this store.
           </p>
         ) : (
           <ul className="team">
-            {members.map((member) => (
-              <li key={member.id}>
-                <div>
-                  <strong>{member.uid === me ? "You" : member.uid}</strong>
-                  <small>
-                    {ROLE_LABEL[member.role]}
-                    {member.addedBy ? ` · added by ${member.addedBy}` : ""}
-                  </small>
-                </div>
-                <div className="team__actions">
-                  <select
-                    value={member.role}
-                    aria-label={`Role for ${member.uid}`}
-                    onChange={(event) =>
-                      void changeRole(member, event.target.value as MemberRole)
-                    }
-                  >
-                    <option value="manager" disabled={isCurrentUserManager}>
-                      {ROLE_LABEL.manager}
-                    </option>
-                    <option value="staff" disabled={isCurrentUserManager}>
-                      {ROLE_LABEL.staff}
-                    </option>
-                  </select>
-                  <button
-                    type="button"
-                    className="icon-btn icon-btn--danger"
-                    onClick={() => void remove(member)}
-                  >
-                    Remove
-                  </button>
-                </div>
-              </li>
-            ))}
+            {editableMembers.map((member) => {
+              const label = teamMemberName({
+                name: member.name,
+                email: member.email,
+                uid: member.uid,
+              });
+              return (
+                <li key={member.id}>
+                  <div>
+                    <strong>
+                      {label}
+                      {member.uid === me ? " (You)" : ""}
+                    </strong>
+                    <small>{ROLE_LABEL[member.role]}</small>
+                  </div>
+                  <div className="team__actions">
+                    <select
+                      value={member.role}
+                      aria-label={`Role for ${label}`}
+                      onChange={(event) =>
+                        void changeRole(member, event.target.value as MemberRole)
+                      }
+                    >
+                      <option value="manager" disabled={isCurrentUserManager}>
+                        {ROLE_LABEL.manager}
+                      </option>
+                      <option value="staff" disabled={isCurrentUserManager}>
+                        {ROLE_LABEL.staff}
+                      </option>
+                    </select>
+                    <button
+                      type="button"
+                      className="icon-btn icon-btn--danger"
+                      onClick={() => void remove(member)}
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
           </ul>
         )}
 

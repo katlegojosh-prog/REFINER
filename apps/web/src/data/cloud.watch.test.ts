@@ -7,6 +7,7 @@ type FakeResult = { data: unknown; error: unknown };
 const hoisted = vi.hoisted(() => ({
   client: null as unknown,
   tables: [] as string[],
+  rpcs: [] as string[],
   auth: { getSession: 0, refresh: 0 },
 }));
 
@@ -65,6 +66,10 @@ function fakeClient(resultFor: (table: string) => FakeResult) {
       };
       return builder;
     },
+    rpc(name: string) {
+      hoisted.rpcs.push(name);
+      return Promise.resolve(resultFor("list_team_members"));
+    },
   };
 }
 
@@ -76,6 +81,7 @@ const DENIED = {
 
 beforeEach(() => {
   hoisted.tables = [];
+  hoisted.rpcs = [];
   hoisted.auth = { getSession: 0, refresh: 0 };
   vi.spyOn(console, "warn").mockImplementation(() => {});
   (globalThis as { window?: unknown }).window = {
@@ -94,7 +100,7 @@ async function settle(): Promise<void> {
 }
 
 describe("background watchers with a forced 403", () => {
-  it("shows the quiet lane and never the global banner for store_members", async () => {
+  it("shows the quiet lane and never the global banner for team members", async () => {
     hoisted.client = fakeClient(() => ({ data: null, error: DENIED }));
     const banner = vi.fn();
     const quiet = vi.fn();
@@ -125,7 +131,7 @@ describe("background watchers with a forced 403", () => {
     expect(quiet).not.toHaveBeenCalledWith("members", false);
     expect(hoisted.auth.getSession).toBe(1);
     expect(hoisted.auth.refresh).toBe(0);
-    expect(hoisted.tables.filter((table) => table === "store_members")).toHaveLength(1);
+    expect(hoisted.rpcs).toEqual(["list_team_members"]);
   });
 
   it("shows the quiet lane and never the global banner for planogram", async () => {

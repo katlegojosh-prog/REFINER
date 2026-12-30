@@ -40,6 +40,25 @@ PATH="$HOME/tools/jre/bin:$PATH" \
   --project demo-refiner "npm run test:rules"
 ```
 
+## Supabase ownership rule
+
+The live Supabase project is `rmknyuckyvpmexrerdjf` (`my-app`).
+
+- Each store has exactly one owner. The owner is the single `public.profiles`
+  row with `store_id` set and `role = 'Owner'` (case-insensitive). Ownership
+  never comes from `store_members`. The Owner profile gets owner access on
+  every sign-in, even if their `store_members` row is missing.
+- Sediba Express (`5ed1ba00-0000-4000-8000-000000000001`) belongs to Katlego
+  Mothiba (`katlegojosh@gmail.com`, uid
+  `523bb838-d059-4e99-a084-31133eda2605`). The demo account
+  `owner@sediba.example` is a Manager, not an owner.
+- `supabase/migrations/20261230_owner_access_and_team_names.sql` repairs the
+  data, adds unique indexes and triggers that protect the owner and stop a
+  second owner, and adds the `list_team_members(store_id)` function that
+  returns team names only to a caller who belongs to the store.
+- `supabase/seed.sql` is the corrected seed fixture for a fresh database. It
+  keeps one owner per store and never makes the demo account an owner.
+
 ## Documentation
 
 - `AGENTS.md` describes the repository architecture, schema generations,

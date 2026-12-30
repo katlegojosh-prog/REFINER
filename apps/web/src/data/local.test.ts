@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import type { ShopRepository } from "./types";
+import { OWNER_LOCKED_MESSAGE } from "../lib/team";
+import type { Member, ShopRepository } from "./types";
 import { createLocalRepository } from "./local";
 import type { Product } from "./types";
 
@@ -87,5 +88,26 @@ describe("local repository", () => {
       createdBy: "uid_owner",
     });
     expect(products[0]?.id).toBeTruthy();
+  });
+
+  it("refuses to remove or demote the store owner", async () => {
+    const repository = createLocalRepository({ seed: false });
+    const store = await repository.createStore("uid_owner", "Sediba Express");
+    const owner = {
+      id: "uid_owner",
+      uid: "uid_owner",
+      role: "staff",
+      schemaVersion: 4,
+      addedBy: "",
+      createdAt: "",
+      updatedAt: "",
+    } as unknown as Member;
+
+    await expect(repository.setMemberRole(store.id, owner, "staff")).rejects.toThrow(
+      OWNER_LOCKED_MESSAGE,
+    );
+    await expect(repository.removeMember(store.id, owner)).rejects.toThrow(
+      OWNER_LOCKED_MESSAGE,
+    );
   });
 });

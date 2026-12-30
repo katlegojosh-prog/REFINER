@@ -79,6 +79,7 @@ import type {
 import { mergeInput } from "./lib/duplicates";
 import { createErrorLanes } from "./lib/errorLanes";
 import { formatMoney } from "./lib/format";
+import { assertMemberEditable, teamMemberName } from "./lib/team";
 import { buildJumpEntries, searchJump, type JumpEntry } from "./lib/jump";
 import { usageFor } from "./lib/order";
 import {
@@ -1056,18 +1057,22 @@ export default function App() {
   }
 
   async function changeMemberRole(member: Member, memberRole: MemberRole) {
-    if (!repository || !storeId) throw new Error("No store is open.");
+    if (!repository || !storeId || !store) throw new Error("No store is open.");
+    assertMemberEditable(store.ownerId, member);
     await repository.setMemberRole(storeId, member, memberRole);
     noteChange();
-    setNotice(`${member.uid} is now ${memberRole}.`);
+    const label = teamMemberName({ name: member.name, email: member.email, uid: member.uid });
+    setNotice(`${label} is now ${memberRole}.`);
   }
 
   async function removeMember(member: Member) {
-    if (!repository || !storeId) throw new Error("No store is open.");
+    if (!repository || !storeId || !store) throw new Error("No store is open.");
+    assertMemberEditable(store.ownerId, member);
     await repository.removeMember(storeId, member);
     noteChange();
     setNotice(null);
-    offerUndo(`Removed ${member.uid}.`, () =>
+    const label = teamMemberName({ name: member.name, email: member.email, uid: member.uid });
+    offerUndo(`Removed ${label}.`, () =>
       repository.restoreMember(storeId, member),
     );
   }
@@ -1714,6 +1719,7 @@ export default function App() {
             {tab === "team" ? (
               <TeamPanel
                 ownerId={store.ownerId}
+                ownerName={store.ownerName ?? ""}
                 me={session.uid}
                 members={members}
                 error={null}

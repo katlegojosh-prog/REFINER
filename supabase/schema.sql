@@ -24,6 +24,14 @@ create table if not exists public.store_members (
 
 alter table public.store_members enable row level security;
 
+-- One owner per store: ownership is the single Owner profile (profiles.role
+-- 'Owner'), and at most one store_members row may mirror it as 'owner'.
+-- Triggers in supabase/migrations/20261230_owner_access_and_team_names.sql
+-- stop the owner from being demoted or removed.
+create unique index if not exists store_members_one_owner_per_store_idx
+  on public.store_members (store_id)
+  where lower(role) = 'owner';
+
 -- ---------------------------------------------------------------
 -- The table
 -- ---------------------------------------------------------------

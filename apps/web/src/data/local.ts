@@ -18,6 +18,7 @@ import {
   sizeLabel,
   type Planogram,
 } from "../planogram/plan";
+import { assertMemberEditable } from "../lib/team";
 import {
   byExpiry,
   type MarkdownRecord,
@@ -271,6 +272,8 @@ export function createLocalRepository(options: { seed?: boolean } = {}): ShopRep
 
     async setMemberRole(storeId, member, role) {
       const db = read();
+      const store = db.stores.find((entry) => entry.id === storeId);
+      assertMemberEditable(store?.ownerId ?? "", member);
       db.members[storeId] = (db.members[storeId] ?? []).map((entry) =>
         entry.id === member.id
           ? { ...changeMemberRole(member, role, { now: nowIso() }), id: entry.id }
@@ -281,6 +284,8 @@ export function createLocalRepository(options: { seed?: boolean } = {}): ShopRep
 
     async removeMember(storeId, member) {
       const db = read();
+      const store = db.stores.find((entry) => entry.id === storeId);
+      assertMemberEditable(store?.ownerId ?? "", member);
       db.members[storeId] = (db.members[storeId] ?? []).filter(
         (entry) => entry.id !== member.id,
       );

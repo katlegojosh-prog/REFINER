@@ -6,6 +6,7 @@ import {
 
 import { readWithSession } from "../lib/backgroundRead";
 import { getSupabase } from "../lib/supabase";
+import { assertMemberEditable, teamMemberName } from "../lib/team";
 import {
   CLOUD_STATUS_IN_STOCK,
   CLOUD_STATUS_TRASHED,
@@ -102,6 +103,13 @@ const ROW_COLUMNS =
   "id, name, barcode, quantity, expiry_date, status, size, price, category, created_by, updated_by";
 
 const PLAN_COLUMNS = "store_id, plan_json, updated_at";
+
+type TeamMemberRow = {
+  user_id: string;
+  role: string;
+  name?: string | null;
+  email?: string | null;
+};
 
 /**
  * The shop's shelf in `public.products`, with a copy on this phone.
@@ -301,6 +309,10 @@ export function createCloudRepository(
             lastCloudStore && lastCloudStore.id === storeId
               ? lastCloudStore.ownerId
               : "",
+          ownerName:
+            lastCloudStore && lastCloudStore.id === storeId
+              ? (lastCloudStore.ownerName ?? "")
+              : "",
           currency: "ZAR",
           schemaVersion: 4,
           createdAt: now,
@@ -343,23 +355,31 @@ export function createCloudRepository(
           }
 
           let ownerId = "";
+          let ownerName = "";
           try {
-            const { data, error } = await supabase
-              .from("profiles")
-              .select("id")
-              .eq("store_id", storeId)
-              .eq("role", "Owner")
-              .limit(1);
-            if (error) {
-              console.warn("[refiner] owner profile read failed", error);
-            } else if (Array.isArray(data) && data.length > 0) {
-              const row = data[0] as { id?: unknown };
-              if (typeof row.id === "string" && row.id.trim()) {
-                ownerId = row.id.trim();
+            const result = await readWithSession<TeamMemberRow[]>(
+              "list_team_members",
+              (client) =>
+                client.rpc("list_team_members", { p_store_id: storeId }),
+            );
+            if (!result.ok) {
+              console.warn("[refiner] owner lookup failed", result.failure.error);
+            } else {
+              const rows = Array.isArray(result.data) ? result.data : [];
+              const owner = rows.find(
+                (row) => String(row.role ?? "").toLowerCase() === "owner",
+              );
+              if (owner && typeof owner.user_id === "string" && owner.user_id.trim()) {
+                ownerId = owner.user_id.trim();
+                ownerName = teamMemberName({
+                  name: owner.name,
+                  email: owner.email,
+                  uid: owner.user_id,
+                });
               }
             }
           } catch (caught) {
-            console.warn("[refiner] owner profile read failed", caught);
+            console.warn("[refiner] owner lookup failed", caught);
           }
 
           if (!active) return;
@@ -368,6 +388,7 @@ export function createCloudRepository(
             id: storeId,
             name,
             ownerId,
+            ownerName,
             currency: "ZAR",
             schemaVersion: 4,
             createdAt: now,
@@ -571,6 +592,7 @@ export function createCloudRepository(
     },
 
     async setMemberRole(storeId: string, member: Member, role: MemberRole) {
+      assertMemberEditable(lastCloudStore?.ownerId ?? "", member);
       await local.setMemberRole(storeId, member, role);
       const { error } = await getSupabase()
         .from("store_members")
@@ -579,6 +601,7 @@ export function createCloudRepository(
     },
 
     async removeMember(storeId: string, member: Member) {
+      assertMemberEditable(lastCloudStore?.ownerId ?? "", member);
       await local.removeMember(storeId, member);
       const { error } = await getSupabase()
         .from("store_members")
@@ -676,13 +699,10 @@ export function createCloudRepository(
       let retryTimer: number | null = null;
       let attempt = 0;
       const load = async () => {
-        const result = await readWithSession<
-          Array<{ user_id: string; role: string; created_at?: string }>
-        >("store_members", (supabase) =>
-          supabase
-            .from("store_members")
-            .select("user_id, role, created_at")
-            .eq("store_id", storeId),
+        const result = await readWithSession<TeamMemberRow[]>(
+          "list_team_members",
+          (supabase) =>
+            supabase.rpc("list_team_members", { p_store_id: storeId }),
         );
         if (!active) return;
         if (!result.ok) {
@@ -695,16 +715,29 @@ export function createCloudRepository(
           return;
         }
         attempt = 0;
-        const members = (result.data ?? []).map((m) => ({
-          id: m.user_id,
-          uid: m.user_id,
-          role: m.role,
-          addedBy: "",
-          createdAt: m.created_at ?? "",
-          schemaVersion: 4 as const,
-          updatedAt: m.created_at ?? "",
-        })) as Member[];
-        latestMembers = members.sort((a, b) => a.role.localeCompare(b.role));
+        const rows = Array.isArray(result.data) ? result.data : [];
+        const members: Member[] = [];
+        for (const m of rows) {
+          const role = String(m.role ?? "").toLowerCase();
+          if (role !== "manager" && role !== "staff") continue;
+          const uid = typeof m.user_id === "string" ? m.user_id : "";
+          if (!uid) continue;
+          members.push({
+            id: uid,
+            uid,
+            role: role as MemberRole,
+            name: teamMemberName({ name: m.name, email: m.email, uid }),
+            email: typeof m.email === "string" ? m.email : "",
+            addedBy: "",
+            createdAt: "",
+            schemaVersion: 4 as const,
+            updatedAt: "",
+          });
+        }
+        latestMembers = members.sort((a, b) => {
+          const byRole = a.role.localeCompare(b.role);
+          return byRole || (a.name ?? "").localeCompare(b.name ?? "");
+        });
         if (active) onData(latestMembers);
       };
       void load();
