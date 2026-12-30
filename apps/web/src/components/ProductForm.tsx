@@ -239,7 +239,11 @@ export function ProductForm({
         // An existing stock line has its own pop-up. Do not stack another one.
         if (!editing && findBarcodeDuplicate(products, code)) return;
         const source =
-          data.source === "firecrawl" ? "firecrawl" : "catalogue";
+          data.source === "firecrawl" ||
+          data.source === "openfoodfacts" ||
+          data.source === "upcdev"
+            ? (data.source as "firecrawl" | "openfoodfacts" | "upcdev")
+            : "catalogue";
         setPendingLookup({
           found: true,
           barcode: data.barcode ?? code,

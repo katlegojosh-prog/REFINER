@@ -1,4 +1,8 @@
-export type ProductLookupSource = "catalogue" | "firecrawl";
+export type ProductLookupSource =
+  | "catalogue"
+  | "openfoodfacts"
+  | "upcdev"
+  | "firecrawl";
 
 export type ProductLookupHit = {
   found: boolean;
@@ -13,6 +17,8 @@ export type ProductLookupHit = {
 
 export function lookupSourceLabel(source: ProductLookupSource | null): string {
   if (source === "firecrawl") return "Web search";
+  if (source === "openfoodfacts") return "Open Food Facts";
+  if (source === "upcdev") return "upc.dev";
   if (source === "catalogue") return "Shop catalogue";
   return "Product lookup";
 }

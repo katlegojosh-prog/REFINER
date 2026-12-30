@@ -12,6 +12,10 @@ const FIRECRAWL_RESULT_LIMIT = 3;
 
 const cache = new Map<string, { expires: number; value: CatalogueLookup }>();
 
+const OFF_TIMEOUT_MS = 5_000;
+const UPCDEV_BASE = "https://upc.dev/v1";
+const UPCDEV_TIMEOUT_MS = 5_000;
+
 export function resetCache(): void {
   cache.clear();
 }
@@ -373,6 +377,90 @@ async function lookupFirecrawl(
   };
 }
 
+async function lookupOpenFoodFacts(
+  barcode: string,
+): Promise<CatalogueLookup | null> {
+  try {
+    const res = await fetchWithTimeout(
+      `https://world.openfoodfacts.org/api/v2/product/${barcode}.json?fields=product_name,brands,quantity,image_url`,
+      {
+        method: "GET",
+        headers: { "User-Agent": "Refiner/1.0 (product lookup)" },
+      },
+      OFF_TIMEOUT_MS,
+    );
+    if (!res.ok) return null;
+    const payload = (await res.json().catch(() => null)) as {
+      status?: number;
+      product?: Record<string, unknown>;
+    } | null;
+    if (!payload || payload.status !== 1) return null;
+    const product =
+      payload.product && typeof payload.product === "object"
+        ? payload.product
+        : null;
+    if (!product) return null;
+    const name = asText(product.product_name);
+    if (!name) return null;
+    const brand = asText(product.brands) || null;
+    const size = asText(product.quantity) || null;
+    const image = asText(product.image_url) || null;
+    return {
+      found: true,
+      barcode,
+      name,
+      brand,
+      size,
+      imageUrl: image,
+      source: "openfoodfacts",
+      sourceUrl: `https://world.openfoodfacts.org/product/${barcode}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function lookupUpcDev(barcode: string): Promise<CatalogueLookup | null> {
+  // upc.dev is only used for South African GS1 prefixes (600-601).
+  if (!/^60[01]/.test(barcode)) return null;
+  try {
+    const res = await fetchWithTimeout(
+      `${UPCDEV_BASE}/product/${barcode}`,
+      {
+        method: "GET",
+        headers: { "User-Agent": "Refiner/1.0 (product lookup)" },
+      },
+      UPCDEV_TIMEOUT_MS,
+    );
+    if (!res.ok) return null;
+    const payload = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      data?: Record<string, unknown>;
+    } | null;
+    const data =
+      payload && payload.ok && payload.data && typeof payload.data === "object"
+        ? payload.data
+        : null;
+    if (!data) return null;
+    const name = asText(data.name);
+    if (!name) return null;
+    const brand = asText(data.brand) || null;
+    const image = asText(data.image_url) || null;
+    return {
+      found: true,
+      barcode,
+      name,
+      brand,
+      size: null,
+      imageUrl: image,
+      source: "upcdev",
+      sourceUrl: `https://upc.dev/product/${barcode}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function cacheValue(barcode: string, value: CatalogueLookup, miss: boolean): void {
   cache.set(barcode, {
     expires: Date.now() + (miss ? MISS_TTL_MS : CACHE_TTL_MS),
@@ -421,10 +509,8 @@ export default async function handler(
   const catalogueReady = Boolean(url && key);
   const webReady = Boolean(webKey);
 
-  if (!catalogueReady && !webReady) {
-    sendLookup(response, 500, emptyLookup(cleaned));
-    return;
-  }
+  // Open Food Facts needs no key, so the chain always has at least one source.
+  // There is no "no service configured" 500 path any more.
 
   if (catalogueReady) {
     const hit = await lookupCatalogue(url, key, cleaned);
@@ -433,6 +519,20 @@ export default async function handler(
       sendLookup(response, 200, hit);
       return;
     }
+  }
+
+  const offHit = await lookupOpenFoodFacts(cleaned);
+  if (offHit) {
+    cacheValue(cleaned, offHit, false);
+    sendLookup(response, 200, offHit);
+    return;
+  }
+
+  const upcHit = await lookupUpcDev(cleaned);
+  if (upcHit) {
+    cacheValue(cleaned, upcHit, false);
+    sendLookup(response, 200, upcHit);
+    return;
   }
 
   if (webReady) {

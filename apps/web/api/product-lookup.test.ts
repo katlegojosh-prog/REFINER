@@ -139,7 +139,7 @@ describe("POST /api/product-lookup", () => {
 
     expect(response.statusCode).toBe(200);
     expect(JSON.parse(response.body)).toEqual(EMPTY_LOOKUP);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 
   it("returns 400 for a bad barcode", async () => {
@@ -167,13 +167,13 @@ describe("POST /api/product-lookup", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("returns 500 when no lookup service is configured", async () => {
+  it("still tries Open Food Facts when no keys are configured", async () => {
     vi.stubEnv("SUPABASE_URL", "");
     vi.stubEnv("VITE_SUPABASE_URL", "");
     vi.stubEnv("SUPABASE_SERVICE_ROLE_KEY", "");
     vi.stubEnv("SUPABASE_SERVICE_KEY", "");
     vi.stubEnv("FIRECRAWL_API_KEY", "");
-    const fetchMock = vi.fn();
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse({ status: 0 }));
     vi.stubGlobal("fetch", fetchMock);
     const response = makeResponse();
 
@@ -182,8 +182,10 @@ describe("POST /api/product-lookup", () => {
       response,
     );
 
-    expect(response.statusCode).toBe(500);
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(response.statusCode).toBe(200);
+    expect(JSON.parse(response.body)).toEqual(EMPTY_LOOKUP);
+    // Open Food Facts + upc.dev (600 prefix) are both tried without keys.
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it("caches a hit by barcode and leaves another barcode uncached", async () => {
@@ -225,6 +227,8 @@ describe("POST /api/product-lookup", () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/rest/v1/catalogue_products")) return jsonResponse([]);
+      if (url.includes("world.openfoodfacts.org")) return jsonResponse({ status: 0 });
+      if (url.includes("upc.dev/v1/product")) return jsonResponse({ ok: false });
       if (url.endsWith("/v2/search")) {
         return jsonResponse({ success: true, data: { web: [] } });
       }
@@ -243,7 +247,7 @@ describe("POST /api/product-lookup", () => {
       second,
     );
 
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
     expect(JSON.parse(second.body)).toEqual(EMPTY_LOOKUP);
   });
 
@@ -252,6 +256,8 @@ describe("POST /api/product-lookup", () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input);
       if (url.includes("/rest/v1/catalogue_products")) return jsonResponse([]);
+      if (url.includes("world.openfoodfacts.org")) return jsonResponse({ status: 0 });
+      if (url.includes("upc.dev/v1/product")) return jsonResponse({ ok: false });
       if (url === "https://api.firecrawl.dev/v2/search") {
         return jsonResponse({
           success: true,
@@ -303,9 +309,9 @@ describe("POST /api/product-lookup", () => {
     expect(first.statusCode).toBe(200);
     expect(JSON.parse(first.body)).toEqual(expected);
     expect(JSON.parse(second.body)).toEqual(expected);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
 
-    const [searchUrl, searchInit] = fetchMock.mock.calls[1] as unknown as [
+    const [searchUrl, searchInit] = fetchMock.mock.calls[3] as unknown as [
       string,
       RequestInit,
     ];
@@ -318,7 +324,7 @@ describe("POST /api/product-lookup", () => {
       limit: 3,
     });
 
-    const [scrapeUrl, scrapeInit] = fetchMock.mock.calls[2] as unknown as [
+    const [scrapeUrl, scrapeInit] = fetchMock.mock.calls[4] as unknown as [
       string,
       RequestInit,
     ];
@@ -374,7 +380,7 @@ describe("POST /api/product-lookup", () => {
 
     expect(response.statusCode).toBe(200);
     expect(JSON.parse(response.body)).toEqual(EMPTY_LOOKUP);
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
   });
 
   it("does not read a VITE_ key for Firecrawl", async () => {
@@ -391,7 +397,7 @@ describe("POST /api/product-lookup", () => {
 
     expect(response.statusCode).toBe(200);
     expect(JSON.parse(response.body)).toEqual(EMPTY_LOOKUP);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(String(fetchMock.mock.calls[0]?.[0])).not.toContain("firecrawl");
   });
 });

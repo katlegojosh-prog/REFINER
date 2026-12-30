@@ -325,9 +325,9 @@ export function LookupConfirmSheet({
         </header>
         <div className="sheet__body">
           <p className="existing__merge">
-            {hit.source === "firecrawl"
-              ? "This comes from a web search. Check the pack before you use it."
-              : "This comes from the shop catalogue. Check the pack before you use it."}
+            {hit.source === "catalogue"
+              ? "This comes from the shop catalogue. Check the pack before you use it."
+              : "This comes from a web search. Check the pack before you use it."}
           </p>
           <dl className="existing__grid">
             <div>
