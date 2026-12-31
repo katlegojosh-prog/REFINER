@@ -2,10 +2,14 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 
 import type { PackPhotoDetails } from "../src/lib/packPhotoRead";
 
-const GEMINI_MODEL = "gemini-2.5-flash";
-const GEMINI_ENDPOINT =
-  "https://generativelanguage.googleapis.com/v1beta/models/" +
-  `${GEMINI_MODEL}:generateContent`;
+const GEMINI_MODELS: readonly string[] = ["gemini-3.5-flash-lite", "gemini-2.0-flash-lite"];
+
+function geminiEndpoint(model: string): string {
+  return (
+    "https://generativelanguage.googleapis.com/v1beta/models/" +
+    `${model}:generateContent`
+  );
+}
 const GEMINI_TIMEOUT_MS = 15_000;
 const MAX_IMAGE_CHARS = 2_000_000;
 
@@ -175,52 +179,107 @@ export default async function handler(
     return;
   }
 
+  const requestBody = JSON.stringify({
+    contents: [
+      {
+        role: "user",
+        parts: [
+          { text: PROMPT },
+          {
+            inline_data: {
+              mime_type: image.mimeType,
+              data: image.data,
+            },
+          },
+        ],
+      },
+    ],
+    generationConfig: {
+      temperature: 0,
+      responseMimeType: "application/json",
+      responseSchema: {
+        type: "OBJECT",
+        properties: {
+          name: { type: "STRING" },
+          size: { type: "STRING" },
+          expiry: { type: "STRING" },
+        },
+        required: ["name", "size", "expiry"],
+      },
+    },
+  });
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), GEMINI_TIMEOUT_MS);
   try {
-    const res = await fetch(GEMINI_ENDPOINT, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-goog-api-key": key,
-      },
-      body: JSON.stringify({
-        contents: [
-          {
-            role: "user",
-            parts: [
-              { text: PROMPT },
-              {
-                inline_data: {
-                  mime_type: image.mimeType,
-                  data: image.data,
-                },
-              },
-            ],
-          },
-        ],
-        generationConfig: {
-          temperature: 0,
-          responseMimeType: "application/json",
-          responseSchema: {
-            type: "OBJECT",
-            properties: {
-              name: { type: "STRING" },
-              size: { type: "STRING" },
-              expiry: { type: "STRING" },
-            },
-            required: ["name", "size", "expiry"],
-          },
-        },
-      }),
-      signal: controller.signal,
-    });
+    const statuses: Array<{ model: string; status: number }> = [];
+    let payload: unknown = null;
+    let succeeded = false;
 
-    if (!res.ok) {
+    for (let i = 0; i < GEMINI_MODELS.length; i += 1) {
+      const model = GEMINI_MODELS[i]!;
+      let res: Response;
+      try {
+        res = await fetch(geminiEndpoint(model), {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-goog-api-key": key,
+          },
+          body: requestBody,
+          signal: controller.signal,
+        });
+      } catch (err) {
+        console.error(
+          `[pack-photo] gemini model=${model} request failed: ${String(err)}`,
+        );
+        statuses.push({ model, status: 0 });
+        break;
+      }
+
+      let bodyText = "";
+      if (typeof res.text === "function") {
+        bodyText = await res.text().catch(() => "");
+      } else if (typeof res.json === "function") {
+        try {
+          bodyText = JSON.stringify(await res.json());
+        } catch {
+          bodyText = "";
+        }
+      }
+      const snippet = bodyText.slice(0, 200);
+      console.error(
+        `[pack-photo] gemini model=${model} status=${res.status} body=${snippet}`,
+      );
+      statuses.push({ model, status: res.status });
+
+      if (res.ok) {
+        try {
+          payload = JSON.parse(bodyText);
+        } catch {
+          payload = null;
+        }
+        succeeded = true;
+        break;
+      }
+
+      // Fallback only when Gemini says the model is not found (404).
+      const isModelNotFound = res.status === 404;
+      if (!isModelNotFound || i === GEMINI_MODELS.length - 1) {
+        break;
+      }
+    }
+
+    if (!succeeded) {
+      console.error(
+        `[pack-photo] all models failed: ${statuses
+          .map((s) => `${s.model}=${s.status}`)
+          .join(", ")}`,
+      );
       sendJson(response, 502, { error: "gemini_failed", message: READ_FAILED_MESSAGE });
       return;
     }
-    const payload: unknown = await res.json().catch(() => null);
+
     const details = parsePackPhotoResponse(payload);
     if (!details) {
       sendJson(response, 502, { error: "bad_result", message: READ_FAILED_MESSAGE });
