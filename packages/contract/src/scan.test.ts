@@ -127,7 +127,6 @@ describe("createBarcodeScanLoop", () => {
     await wait(45);
     loop.stop();
 
-    // Two 10ms timers would roughly double this; one timer is ~4 calls.
     expect(calls).toBeLessThanOrEqual(6);
   });
 
@@ -148,5 +147,38 @@ describe("createBarcodeScanLoop", () => {
     await wait(60);
 
     expect(emitted).toEqual([]);
+  });
+  it("accepts a plausible code on the first tick at the 250 ms cadence", async () => {
+    const emitted: string[] = [];
+    const loop = createBarcodeScanLoop({
+      decode: async () => ["6001240100011"],
+      onCode: (code) => emitted.push(code),
+    });
+
+    loop.start();
+    await wait(300);
+
+    expect(emitted).toEqual(["6001240100011"]);
+    expect(loop.isRunning()).toBe(false);
+  });
+
+  it("skips an implausible code on one tick and still accepts the next plausible one", async () => {
+    const emitted: string[] = [];
+    let calls = 0;
+
+    const loop = createBarcodeScanLoop({
+      decode: async () => {
+        calls += 1;
+        return calls === 1 ? ["12"] : ["6001240100011"];
+      },
+      onCode: (code) => emitted.push(code),
+      intervalMs: 5,
+    });
+
+    loop.start();
+    await wait(60);
+    loop.stop();
+
+    expect(emitted).toEqual(["6001240100011"]);
   });
 });
