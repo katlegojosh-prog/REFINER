@@ -16,3 +16,7 @@ firebase-debug.*.log
 firestore-debug.log
 firebase-debug.log
 ui-debug.log
+*.keystore
+*.jks
+keystore.properties
+keys-backup/
