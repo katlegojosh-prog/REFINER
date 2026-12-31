@@ -2721,6 +2721,8 @@ fieldset.field > legend {
   .offline,
   .undobar,
   .sheet,
+  .tour,
+  .lesson,
   .no-print {
     display: none !important;
   }
