@@ -76,6 +76,16 @@ key so the APK still installs for testing. **Never commit the keystore or its
 passwords.** The release keystore for version 1.0 and its password are kept
 outside this public repo in the chat workspace's `private/` folder.
 
+### GitHub Actions
+
+`.github/workflows/android-release.yml` builds a signed release APK by hand
+(`workflow_dispatch`). Add these repository secrets before running it:
+
+- `THEMERCHANT_KEYSTORE_BASE64`: base64 of the release keystore
+- `THEMERCHANT_STORE_PASSWORD`
+- `THEMERCHANT_KEY_ALIAS` (`themerchant`)
+- `THEMERCHANT_KEY_PASSWORD`
+
 ## Install on the phone (Android 7+)
 
 1. Copy `The-Merchant-1.0-release.apk` to the phone.
