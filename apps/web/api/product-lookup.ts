@@ -484,6 +484,8 @@ async function saveCatalogueHit(
           brand: hit.brand,
           size: hit.size,
           image_url: hit.imageUrl,
+          sources: hit.source ?? "",
+          updated_at: new Date().toISOString(),
         }),
       },
       5_000,
