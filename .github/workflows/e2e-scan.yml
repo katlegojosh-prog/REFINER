@@ -36,9 +36,9 @@ jobs:
       - name: Install Playwright browser
         run: npx playwright install --with-deps chromium
 
-      - name: Run scan popups e2e
+      - name: Run scan and print e2e
         working-directory: apps/web
-        run: npx playwright test e2e/scan-popups.spec.ts
+        run: npx playwright test e2e/scan-popups.spec.ts e2e/print-clean.spec.ts e2e/money.spec.ts e2e/markdown-tag.spec.ts
 
       - name: Upload test results
         if: failure()
