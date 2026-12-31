@@ -59,10 +59,9 @@ if (!window.__merchantAndroidBridge) {
 
   /** Save an anchor's blob: or data: target through Android's Download folder. */
   function handleDownload(anchor) {
-    if (!anchor || !anchor.hasAttribute || !anchor.hasAttribute("download")) return false;
+    if (!anchor || !anchor.hasAttribute("download")) return false;
     const name = anchor.getAttribute("download") || "download";
-    const rawHref = anchor.getAttribute("href") || "";
-    const href = rawHref || anchor.href || "";
+    const href = anchor.getAttribute("href") || anchor.href || "";
     if (!href.startsWith("blob:") && !href.startsWith("data:")) return false;
 
     if (href.startsWith("data:")) {

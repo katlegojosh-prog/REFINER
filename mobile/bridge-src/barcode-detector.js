@@ -31,24 +31,11 @@ const FORMATS = {
   data_matrix: BarcodeFormat.DATA_MATRIX,
 };
 
-const NAMES = {};
-Object.keys(FORMATS).forEach((name) => {
-  NAMES[FORMATS[name]] = name;
-});
+const NAMES = Object.fromEntries(
+  Object.entries(FORMATS).map(([name, format]) => [format, name]),
+);
 
-const ALL_FORMATS = [
-  "ean_13",
-  "ean_8",
-  "upc_a",
-  "upc_e",
-  "code_128",
-  "code_39",
-  "code_93",
-  "itf",
-  "codabar",
-  "qr_code",
-  "data_matrix",
-];
+const ALL_FORMATS = Object.keys(FORMATS);
 
 const MAX_EDGE = 1080;
 
@@ -66,7 +53,7 @@ export class ZxingBarcodeDetector {
     const selected = requested
       .map((name) => FORMATS[String(name).toLowerCase()])
       .filter((format) => format !== undefined);
-    this.formats = selected.length > 0 ? selected : ALL_FORMATS.map((name) => FORMATS[name]);
+    this.formats = selected.length > 0 ? selected : Object.values(FORMATS);
     this.reader = new MultiFormatReader();
     const hints = new Map();
     hints.set(DecodeHintType.POSSIBLE_FORMATS, this.formats);

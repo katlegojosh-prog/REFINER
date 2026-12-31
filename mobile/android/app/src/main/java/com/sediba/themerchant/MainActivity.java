@@ -20,7 +20,6 @@ import android.print.PrintDocumentAdapter;
 import android.print.PrintManager;
 import android.provider.MediaStore;
 import android.util.Base64;
-import android.view.View;
 import android.webkit.CookieManager;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
@@ -30,7 +29,6 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 import androidx.annotation.NonNull;
-import androidx.annotation.Nullable;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.webkit.WebViewAssetLoader;
@@ -42,7 +40,6 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -249,8 +246,6 @@ public class MainActivity extends BridgeActivity {
             }
             if (isLiveUrl(url)) {
                 webView.loadUrl(url);
-            } else if ("https".equalsIgnoreCase(uri.getScheme())) {
-                openExternally(uri);
             } else if (uri.getScheme() != null) {
                 openExternally(uri);
             }
@@ -308,7 +303,8 @@ public class MainActivity extends BridgeActivity {
         }
 
         PendingSave save = new PendingSave(name, mime, bytes);
-        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P && !hasLegacyWritePermission()) {
+        if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.P &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
             pendingStorageSave = save;
             runOnUiThread(() -> {
                 if (ActivityCompat.shouldShowRequestPermissionRationale(this, Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
@@ -320,12 +316,6 @@ public class MainActivity extends BridgeActivity {
         }
 
         writeDownload(save);
-    }
-
-    private boolean hasLegacyWritePermission() {
-        return (
-            ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
-        );
     }
 
     @Override
@@ -421,7 +411,7 @@ public class MainActivity extends BridgeActivity {
         String name = rawName == null ? "" : rawName.trim();
         name = name.replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "-").replaceAll("^\\.+", "");
         if (name.isEmpty()) {
-            name = "download";
+            return "download";
         }
         if (name.length() > 120) {
             name = name.substring(name.length() - 120);
