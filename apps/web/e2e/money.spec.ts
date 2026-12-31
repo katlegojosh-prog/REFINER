@@ -34,7 +34,7 @@ test("money: a write-off with a reason lowers the stock and lands in the report"
 
   // Pulling the whole line removes it, and the bar offers the way back.
   await expect(page.locator(".undobar")).toContainText(
-    "Wrote off 4 × Rhodes Tomato Sauce · R88.00",
+    "Pulled 4 × Rhodes Tomato Sauce · R88.00",
   );
   await expect(page.locator("tbody tr", { hasText: "Rhodes Tomato Sauce" })).toHaveCount(0);
 
