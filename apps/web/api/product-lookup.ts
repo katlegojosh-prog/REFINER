@@ -461,6 +461,38 @@ async function lookupUpcDev(barcode: string): Promise<CatalogueLookup | null> {
   }
 }
 
+async function saveCatalogueHit(
+  url: string,
+  key: string,
+  hit: CatalogueLookup,
+): Promise<void> {
+  if (!hit.barcode || !hit.name) return;
+  try {
+    await fetchWithTimeout(
+      `${url.replace(/\/+$/, "")}/rest/v1/catalogue_products`,
+      {
+        method: "POST",
+        headers: {
+          apikey: key,
+          Authorization: `Bearer ${key}`,
+          "content-type": "application/json",
+          Prefer: "resolution=ignore-duplicates,return=minimal",
+        },
+        body: JSON.stringify({
+          barcode: hit.barcode,
+          name: hit.name,
+          brand: hit.brand,
+          size: hit.size,
+          image_url: hit.imageUrl,
+        }),
+      },
+      5_000,
+    );
+  } catch {
+    // A failed catalogue save must not break the lookup reply.
+  }
+}
+
 function cacheValue(barcode: string, value: CatalogueLookup, miss: boolean): void {
   cache.set(barcode, {
     expires: Date.now() + (miss ? MISS_TTL_MS : CACHE_TTL_MS),
@@ -523,6 +555,7 @@ export default async function handler(
 
   const offHit = await lookupOpenFoodFacts(cleaned);
   if (offHit) {
+    if (catalogueReady) await saveCatalogueHit(url, key, offHit);
     cacheValue(cleaned, offHit, false);
     sendLookup(response, 200, offHit);
     return;
@@ -530,6 +563,7 @@ export default async function handler(
 
   const upcHit = await lookupUpcDev(cleaned);
   if (upcHit) {
+    if (catalogueReady) await saveCatalogueHit(url, key, upcHit);
     cacheValue(cleaned, upcHit, false);
     sendLookup(response, 200, upcHit);
     return;

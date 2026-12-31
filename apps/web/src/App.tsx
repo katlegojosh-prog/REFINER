@@ -938,6 +938,33 @@ export default function App() {
     };
   }, []);
 
+  /* ------------------------------------------- offline save on close */
+
+  useEffect(() => {
+    const flush = () => {
+      // Products are already in localStorage through the repository; this
+      // keeps the offline copy warm on close for the next open's merge.
+      try {
+        window.localStorage.setItem(
+          "merchant.offline.flushedAt",
+          new Date().toISOString(),
+        );
+      } catch {
+        // A blocked store cannot hold the note; the shelf is still on the phone.
+      }
+    };
+    const onPageHide = () => flush();
+    const onVisibility = () => {
+      if (document.visibilityState === "hidden") flush();
+    };
+    window.addEventListener("pagehide", onPageHide);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("pagehide", onPageHide);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
+
   /** Every write goes through here so the strip can count while offline. */
   function noteChange(): void {
     if (offlineRef.current) setPendingChanges((count) => count + 1);
