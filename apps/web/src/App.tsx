@@ -51,8 +51,8 @@ import { TipCard } from "./components/TipCard";
 import { TourCard } from "./components/TourCard";
 import { TodayPanel } from "./components/TodayPanel";
 import { UndoBar } from "./components/UndoBar";
-import {
-  loadDismissed,
+import { registerOfflineFlush } from "./lib/offlineFlush";
+import { loadDismissed,
   loadSeen,
   pickTip,
   saveDismissed,
@@ -941,28 +941,9 @@ export default function App() {
   /* ------------------------------------------- offline save on close */
 
   useEffect(() => {
-    const flush = () => {
-      // Products are already in localStorage through the repository; this
-      // keeps the offline copy warm on close for the next open's merge.
-      try {
-        window.localStorage.setItem(
-          "merchant.offline.flushedAt",
-          new Date().toISOString(),
-        );
-      } catch {
-        // A blocked store cannot hold the note; the shelf is still on the phone.
-      }
-    };
-    const onPageHide = () => flush();
-    const onVisibility = () => {
-      if (document.visibilityState === "hidden") flush();
-    };
-    window.addEventListener("pagehide", onPageHide);
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      window.removeEventListener("pagehide", onPageHide);
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
+    // Products are already in localStorage through the repository; this keeps
+    // the offline copy warm on close for the next open's merge.
+    return registerOfflineFlush();
   }, []);
 
   /** Every write goes through here so the strip can count while offline. */
