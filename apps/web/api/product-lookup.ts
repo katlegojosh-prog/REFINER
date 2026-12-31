@@ -107,7 +107,7 @@ async function lookupCatalogue(
   url: string,
   key: string,
   barcode: string,
-): Promise<CatalogueLookup | null> {
+): Promise<{ hit: CatalogueLookup | null; status: number }> {
   try {
     const endpoint = `${url.replace(/\/+$/, "")}/rest/v1/catalogue_products?barcode=eq.${barcode}&select=barcode,name,brand,size,image_url&limit=1`;
     const res = await fetch(endpoint, {
@@ -118,24 +118,27 @@ async function lookupCatalogue(
       },
     });
 
-    if (!res.ok) return null;
+    if (!res.ok) return { hit: null, status: res.status };
 
     const rows = (await res.json().catch(() => [])) as SupabaseRow[];
     const row = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
-    if (!row) return null;
+    if (!row) return { hit: null, status: res.status };
 
     return {
-      found: true,
-      barcode,
-      name: typeof row.name === "string" ? row.name : null,
-      brand: typeof row.brand === "string" ? row.brand : null,
-      size: typeof row.size === "string" ? row.size : null,
-      imageUrl: typeof row.image_url === "string" ? row.image_url : null,
-      source: "catalogue",
-      sourceUrl: null,
+      hit: {
+        found: true,
+        barcode,
+        name: typeof row.name === "string" ? row.name : null,
+        brand: typeof row.brand === "string" ? row.brand : null,
+        size: typeof row.size === "string" ? row.size : null,
+        imageUrl: typeof row.image_url === "string" ? row.image_url : null,
+        source: "catalogue",
+        sourceUrl: null,
+      },
+      status: res.status,
     };
-  } catch {
-    return null;
+  } catch (caught) {
+    return { hit: null, status: 0 };
   }
 }
 
@@ -547,26 +550,38 @@ export default async function handler(
   // There is no "no service configured" 500 path any more.
 
   if (catalogueReady) {
-    const hit = await lookupCatalogue(url, key, cleaned);
+    const { hit, status } = await lookupCatalogue(url, key, cleaned);
+    response.setHeader("x-catalogue-status", String(status));
+    response.setHeader("x-catalogue-ready", "true");
     if (hit) {
       cacheValue(cleaned, hit, false);
       sendLookup(response, 200, hit);
       return;
     }
+  } else {
+    response.setHeader("x-catalogue-ready", "false");
   }
 
   const offHit = await lookupOpenFoodFacts(cleaned);
   if (offHit) {
-    if (catalogueReady) await saveCatalogueHit(url, key, offHit);
-    cacheValue(cleaned, offHit, false);
+    if (catalogueReady) {
+      await saveCatalogueHit(url, key, offHit);
+      // Do not cache the web hit: the catalogue now owns it, so the next
+      // lookup falls through to the shop catalogue as source 1.
+    } else {
+      cacheValue(cleaned, offHit, false);
+    }
     sendLookup(response, 200, offHit);
     return;
   }
 
   const upcHit = await lookupUpcDev(cleaned);
   if (upcHit) {
-    if (catalogueReady) await saveCatalogueHit(url, key, upcHit);
-    cacheValue(cleaned, upcHit, false);
+    if (catalogueReady) {
+      await saveCatalogueHit(url, key, upcHit);
+    } else {
+      cacheValue(cleaned, upcHit, false);
+    }
     sendLookup(response, 200, upcHit);
     return;
   }
