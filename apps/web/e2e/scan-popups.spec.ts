@@ -14,6 +14,7 @@ type StubWindow = {
   __started?: number;
   __failCamera?: boolean;
   __delayMs?: number;
+  __streamReady?: boolean;
 };
 
 /** A fake camera stream (real canvas tracks) and a fake BarcodeDetector. */
@@ -28,6 +29,7 @@ async function stubCamera(
     w.__started = 0;
     w.__failCamera = opts.deny ?? false;
     w.__delayMs = opts.delayMs ?? 0;
+    w.__streamReady = false;
 
     (window as unknown as { BarcodeDetector: unknown }).BarcodeDetector = class {
       async detect(): Promise<{ rawValue: string }[]> {
@@ -52,6 +54,7 @@ async function stubCamera(
             throw new DOMException("Permission denied", "NotAllowedError");
           }
           const stream = canvas.captureStream(10);
+          w.__streamReady = true;
           for (const track of stream.getTracks()) {
             const original = track.stop.bind(track);
             track.stop = () => {
@@ -198,6 +201,9 @@ test.describe("scan pop-up", () => {
     const dialog = page.getByRole("dialog", { name: "Scan barcode" });
     await expect(dialog).toBeVisible();
     await expect(page.getByRole("button", { name: "Close scanner" })).toBeFocused();
+
+    // Wait until the fake camera stream exists before closing the scanner.
+    await page.waitForFunction(() => (window as any).__streamReady === true);
 
     // Tab moves to a control inside the dialog, then wraps within it.
     await page.keyboard.press("Tab");
