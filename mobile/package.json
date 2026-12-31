@@ -1,0 +1,26 @@
+{
+  "name": "the-merchant-android-shell",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Android WebView shell for The Merchant (Capacitor). Loads the live site and adds camera, download, print and barcode support.",
+  "scripts": {
+    "bridge:build": "node scripts/build-bridge.mjs",
+    "dist:prepare": "node scripts/prepare-dist.mjs",
+    "assets:generate": "node scripts/make-assets.mjs && npx @capacitor/assets generate --android && node scripts/make-launcher-icons.mjs",
+    "cap:sync": "npm run bridge:build && npm run dist:prepare && cap sync android",
+    "apk:debug": "npm run cap:sync && cd android && ./gradlew assembleDebug",
+    "apk:release": "npm run cap:sync && cd android && ./gradlew assembleRelease"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.6.2",
+    "@capacitor/core": "^8.6.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "^4.0.0",
+    "@capacitor/cli": "^8.6.2",
+    "@zxing/library": "^0.21.3",
+    "esbuild": "^0.25.0",
+    "sharp": "^0.35.6",
+    "typescript": "^5.9.3"
+  }
+}

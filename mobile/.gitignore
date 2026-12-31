@@ -1,0 +1,8 @@
+node_modules/
+dist/
+bridge/
+android/keystore.properties
+android/local.properties
+android/app/src/main/assets/merchant-bridge.js
+*.keystore
+*.jks
