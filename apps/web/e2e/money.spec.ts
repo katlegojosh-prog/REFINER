@@ -19,7 +19,7 @@ test("money: a write-off with a reason lowers the stock and lands in the report"
 
   // The expired line is the first job on Today. Its tap opens the sheet.
   await page
-    .locator(".task", { hasText: "Rhodes Tomato Sauce" })
+    .locator("tbody tr", { hasText: "Rhodes Tomato Sauce" })
     .getByRole("button", { name: "Pull" })
     .click();
 
