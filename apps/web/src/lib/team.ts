@@ -1,5 +1,64 @@
 import type { Member } from "../data/types";
 
+/** True when lastSeenAt is set and now - lastSeenAt is under 3 minutes.
+ * A future lastSeenAt counts as Online. */
+export function isOnline(
+  lastSeenAt: string | null | undefined,
+  now: string | Date = new Date(),
+): boolean {
+  if (!lastSeenAt) return false;
+  const last = new Date(lastSeenAt).getTime();
+  const current =
+    typeof now === "string" ? new Date(now).getTime() : now.getTime();
+  if (Number.isNaN(last) || Number.isNaN(current)) return false;
+  if (last > current) return true;
+  return current - last < 3 * 60 * 1000;
+}
+
+/** Format an ISO timestamp as "1 Jan 2027, 17:06" in Africa/Johannesburg. */
+export function formatLastLogin(iso: string | null | undefined): string {
+  if (!iso) return "not yet";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "not yet";
+  const options: Intl.DateTimeFormatOptions = {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  };
+  try {
+    return new Intl.DateTimeFormat("en-GB", {
+      ...options,
+      timeZone: "Africa/Johannesburg",
+    }).format(date);
+  } catch {
+    return new Intl.DateTimeFormat("en-GB", options).format(date);
+  }
+}
+
+/** A short device label from the browser's user agent. */
+export function deviceLabel(): string {
+  const ua = typeof navigator !== "undefined" ? navigator.userAgent : "";
+  let device = "Computer";
+  if (/Android/i.test(ua)) device = "Android phone";
+  else if (/iPhone|iPad|iPod/i.test(ua)) device = "iPhone";
+  else if (/Mobile/i.test(ua)) device = "Mobile";
+  let browser = "browser";
+  if (/Edg/i.test(ua)) browser = "Edge";
+  else if (/Firefox/i.test(ua)) browser = "Firefox";
+  else if (/Chrome/i.test(ua)) browser = "Chrome";
+  else if (/Safari/i.test(ua)) browser = "Safari";
+  return `${device}, ${browser}`.slice(0, 60);
+}
+
+// Aliases for the device-label maker.
+export const deviceFromUserAgent = deviceLabel;
+export const makeDeviceLabel = deviceLabel;
+export const deviceLabelFromUserAgent = deviceLabel;
+export const getDeviceLabel = deviceLabel;
+
 /** Shown when a team row tries to change or remove the store owner. */
 export const OWNER_LOCKED_MESSAGE =
   "The owner cannot be removed or demoted. The shop always belongs to the owner.";

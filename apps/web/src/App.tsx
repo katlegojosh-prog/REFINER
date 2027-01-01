@@ -70,6 +70,7 @@ import { createFirestoreRepository } from "./data/firestore";
 import { createLocalRepository } from "./data/local";
 import type {
   MarkdownRecord,
+  LoginHistoryEntry,
   Member,
   Product,
   ShopRepository,
@@ -203,6 +204,7 @@ export default function App() {
   const [storeId, setStoreId] = useState<string | null>(null);
   const [store, setStore] = useState<Store | null>(null);
   const [members, setMembers] = useState<Member[]>([]);
+  const [loginHistory, setLoginHistory] = useState<LoginHistoryEntry[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [waste, setWaste] = useState<WasteRecord[]>([]);
   const [markdowns, setMarkdowns] = useState<MarkdownRecord[]>([]);
@@ -364,6 +366,35 @@ export default function App() {
     };
   }, [repository, session, lanes]);
 
+  // Load login history for owner/manager on the Team tab.
+  useEffect(() => {
+    if (tab !== "team") return;
+    if (!repository || !storeId || !session) return;
+    const isOwner = session.uid === store?.ownerId;
+    const userMember = members.find((m) => m.uid === session.uid);
+    const isManager = userMember?.role === "manager";
+    if (!isOwner && !isManager) return;
+    let active = true;
+    const load = async () => {
+      try {
+        if (!repository.listLoginHistory) return;
+        const rows = await repository.listLoginHistory(storeId, 20);
+        if (active) setLoginHistory(rows);
+      } catch (caught) {
+        console.warn("[refiner] login history read failed", caught);
+      }
+    };
+    void load();
+    const timer = window.setInterval(() => void load(), 30_000);
+    const onFocus = () => void load();
+    window.addEventListener("focus", onFocus);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [tab, repository, storeId, session, members, store?.ownerId]);
+
   // Load pending invites for owner/manager when a store is open.
   useEffect(() => {
     if (!repository || !storeId || !session) return;
@@ -384,12 +415,62 @@ export default function App() {
     })();
   }, [repository, storeId, session, members, store, lanes]);
 
+  // Heartbeat: touch presence while signed in and tab visible.
+  useEffect(() => {
+    if (!session?.signedIn || !supabaseConfigured) return;
+    let timer: number | null = null;
+    let cancelled = false;
+    let retried = false;
+    const beat = async () => {
+      if (cancelled) return;
+      try {
+        await getSupabase().rpc("touch_presence");
+        retried = false;
+      } catch (caught) {
+        console.warn("[refiner] touch_presence failed", caught);
+        if (!retried) {
+          retried = true;
+          window.setTimeout(() => {
+            if (!cancelled) void beat();
+          }, 5000);
+        }
+      }
+    };
+    const stop = () => {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+    };
+    const start = () => {
+      void beat();
+      timer = window.setInterval(() => void beat(), 60_000);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        stop();
+        void beat();
+        timer = window.setInterval(() => void beat(), 60_000);
+      } else {
+        stop();
+      }
+    };
+    if (document.visibilityState === "visible") start();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      cancelled = true;
+      stop();
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [session?.signedIn]);
+
   /* ------------------------------------------------- live store data */
 
   useEffect(() => {
     if (!repository || !storeId) {
       setStore(null);
       setMembers([]);
+      setLoginHistory([]);
       setProducts([]);
       setWaste([]);
       setMarkdowns([]);
@@ -1728,7 +1809,10 @@ export default function App() {
               <TeamPanel
                 ownerId={store.ownerId}
                 ownerName={store.ownerName ?? ""}
+                ownerLastSeenAt={store.ownerLastSeenAt ?? null}
+                ownerLastLoginAt={store.ownerLastLoginAt ?? null}
                 me={session.uid}
+                logins={loginHistory}
                 members={members}
                 error={null}
                 onAdd={addMember}

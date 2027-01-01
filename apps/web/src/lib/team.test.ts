@@ -6,6 +6,9 @@ import {
   assertMemberEditable,
   isProtectedOwner,
   teamMemberName,
+  isOnline,
+  formatLastLogin,
+  deviceLabel,
 } from "./team";
 
 function member(overrides: Partial<Member> = {}): Member {
@@ -86,5 +89,35 @@ describe("owner protection in the team panel", () => {
     const owner = member({ uid: OWNER_ID, id: OWNER_ID });
     expect(() => assertMemberEditable(OWNER_ID, owner)).toThrow(OWNER_LOCKED_MESSAGE);
     expect(() => assertMemberEditable(OWNER_ID, member())).not.toThrow();
+  });
+});
+
+describe("team presence helpers", () => {
+  it("isOnline false for null", () => {
+    expect(isOnline(null, "2027-01-01T12:00:00.000Z")).toBe(false);
+  });
+  it("isOnline true at 2m59s", () => {
+    const now = new Date("2027-01-01T12:03:00.000Z");
+    const last = new Date(now.getTime() - 179_000).toISOString();
+    expect(isOnline(last, now)).toBe(true);
+  });
+  it("isOnline false at 3m00s", () => {
+    const now = new Date("2027-01-01T12:03:00.000Z");
+    const last = new Date(now.getTime() - 180_000).toISOString();
+    expect(isOnline(last, now)).toBe(false);
+  });
+  it("isOnline true for future", () => {
+    const now = new Date("2027-01-01T12:00:00.000Z");
+    const last = new Date(now.getTime() + 60_000).toISOString();
+    expect(isOnline(last, now)).toBe(true);
+  });
+  it("formatLastLogin null -> not yet", () => {
+    expect(formatLastLogin(null)).toBe("not yet");
+  });
+  it("formatLastLogin formats SAST", () => {
+    expect(formatLastLogin("2027-01-01T15:06:00.000Z")).toBe("1 Jan 2027, 17:06");
+  });
+  it("deviceLabel returns a string", () => {
+    expect(typeof deviceLabel()).toBe("string");
   });
 });

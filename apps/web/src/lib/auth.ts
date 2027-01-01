@@ -1,5 +1,6 @@
 import type { Session, ShopRole } from "./session";
 import { getSupabase, supabaseConfigured } from "./supabase";
+import { deviceLabel } from "./team";
 
 /** The one plain line for an account that no shop has added yet. */
 export const NO_PROFILE_LINE =
@@ -126,6 +127,12 @@ export async function signInWithEmail(
   if (error) return { kind: "error", message: signInMessage(error.message) };
   if (!data.user) {
     return { kind: "error", message: "Sign-in failed. Try again." };
+  }
+  // Record the real sign-in time. Never let this block sign-in.
+  try {
+    await getSupabase().rpc("record_login", { p_device: deviceLabel() });
+  } catch (caught) {
+    console.warn("[refiner] record_login failed", caught);
   }
   return sessionFor(data.user.id, data.user.email ?? email.trim());
 }

@@ -2,6 +2,8 @@ import { useState, useEffect, type FormEvent } from "react";
 import { ROLE_LABEL, type MemberRole } from "@refiner/contract";
 
 import type { Member } from "../data/types";
+import type { LoginHistoryEntry } from "../data/types";
+import { isOnline, formatLastLogin } from "../lib/team";
 import {
   ACCOUNT_EXISTS_MESSAGE,
   CONFIRM_EMAIL_MESSAGE,
@@ -11,12 +13,29 @@ import {
 import { friendlyError } from "../lib/errors";
 import { isProtectedOwner, teamMemberName } from "../lib/team";
 
+type LoginRow = {
+  name?: string;
+  role?: string;
+  signedInAt?: string | null;
+  signed_in_at?: string | null;
+  when?: string | null;
+  device?: string | null;
+};
+
 type Props = {
   ownerId: string;
   ownerName?: string;
+  ownerLastSeenAt?: string | null;
+  ownerLastLoginAt?: string | null;
+  ownerLastSeen?: string | null;
+  ownerLastLogin?: string | null;
   me: string;
   members: Member[];
   error: string | null;
+  logins?: LoginRow[] | LoginHistoryEntry[];
+  loginHistory?: LoginRow[] | LoginHistoryEntry[];
+  loginEntries?: LoginRow[] | LoginHistoryEntry[];
+  recentLogins?: LoginRow[] | LoginHistoryEntry[];
   onAdd: (uid: string, role: MemberRole) => Promise<void>;
   onRole: (member: Member, role: MemberRole) => Promise<void>;
   onRemove: (member: Member) => Promise<void>;
@@ -28,9 +47,17 @@ type Props = {
 export function TeamPanel({
   ownerId,
   ownerName,
+  ownerLastSeenAt,
+  ownerLastLoginAt,
+  ownerLastSeen,
+  ownerLastLogin,
   me,
   members,
   error,
+  logins,
+  loginHistory,
+  loginEntries,
+  recentLogins,
   onAdd,
   onRole,
   onRemove,
@@ -50,9 +77,27 @@ export function TeamPanel({
   // Determine if the current user is a manager, to restrict the form.
   const userMember = members.find((m) => m.uid === me);
   const isCurrentUserManager = userMember?.role === "manager";
+  const isOwner = ownerId === me;
+  const canSeeLogins = isOwner || isCurrentUserManager;
   // The owner is shown in the Owner card and is never an editable Team row.
   const editableMembers = members.filter((member) => !isProtectedOwner(ownerId, member));
   const ownerLabel = teamMemberName({ name: ownerName, uid: ownerId });
+  const ownerSeen = ownerLastSeenAt ?? ownerLastSeen ?? null;
+  const ownerLogin = ownerLastLoginAt ?? ownerLastLogin ?? null;
+  const loginList = (logins ?? loginHistory ?? loginEntries ?? recentLogins ?? []) as LoginRow[];
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    const tick = () => setClock(Date.now());
+    const timer = window.setInterval(tick, 30_000);
+    window.addEventListener("focus", tick);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", tick);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, []);
+  const nowIso = new Date(clock).toISOString();
 
   // Auto-load pending invites on mount for owner/manager
   useEffect(() => {
@@ -97,6 +142,15 @@ export function TeamPanel({
                 {ownerId === me ? " (You)" : ""}
               </strong>
               <small>The owner always has full access</small>
+              <div className="team__status">
+                <span
+                  className={
+                    isOnline(ownerSeen, nowIso) ? "dot dot--online" : "dot dot--offline"
+                  }
+                />
+                {isOnline(ownerSeen, nowIso) ? "Online" : "Offline"}
+              </div>
+              <small>Last login: {formatLastLogin(ownerLogin)}</small>
             </div>
             <span className="pill pill--owner">{ROLE_LABEL.owner}</span>
           </li>
@@ -133,6 +187,17 @@ export function TeamPanel({
                       {member.uid === me ? " (You)" : ""}
                     </strong>
                     <small>{ROLE_LABEL[member.role]}</small>
+                    <div className="team__status">
+                      <span
+                        className={
+                          isOnline(member.lastSeenAt, nowIso)
+                            ? "dot dot--online"
+                            : "dot dot--offline"
+                        }
+                      />
+                      {isOnline(member.lastSeenAt, nowIso) ? "Online" : "Offline"}
+                    </div>
+                    <small>Last login: {formatLastLogin(member.lastLoginAt)}</small>
                   </div>
                   <div className="team__actions">
                     <select
@@ -376,6 +441,41 @@ export function TeamPanel({
           Staff can only view the shelf.
         </p>
       </section>
+
+      {canSeeLogins ? (
+        <section className="card">
+          <header className="card__head">
+            <h2>Logins</h2>
+            <span className="muted small">recent sign-ins</span>
+          </header>
+          {loginList.length === 0 ? (
+            <p className="empty">No sign-ins recorded yet.</p>
+          ) : (
+            <ul className="team">
+              {loginList.map((entry, index) => {
+                const name = (entry as LoginRow).name ?? "";
+                const role = (entry as LoginRow).role ?? "";
+                const when =
+                  (entry as LoginRow).signedInAt ??
+                  (entry as LoginRow).signed_in_at ??
+                  (entry as LoginRow).when ??
+                  null;
+                const device = (entry as LoginRow).device ?? "";
+                return (
+                  <li key={index}>
+                    <div>
+                      <strong>{name}</strong>
+                      <small>{role}</small>
+                      <small>{formatLastLogin(when)}</small>
+                      <small>{device}</small>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </section>
+      ) : null}
     </div>
   );
 }

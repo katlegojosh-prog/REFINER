@@ -16,7 +16,7 @@ import {
 } from "./cloudProducts";
 import { createLocalRepository } from "./local";
 import { writeEvent, type EventAction } from "./productEvents";
-import type { Product, ShopRepository, Member, MemberRole, Store } from "./types";
+import type { Product, ShopRepository, Member, MemberRole, Store, LoginHistoryEntry } from "./types";
 
 /** The one plain line a failed cloud write shows. */
 export const CLOUD_FAIL_LINE =
@@ -109,6 +109,8 @@ type TeamMemberRow = {
   role: string;
   name?: string | null;
   email?: string | null;
+  last_seen_at?: string | null;
+  last_login_at?: string | null;
 };
 
 /**
@@ -356,6 +358,8 @@ export function createCloudRepository(
 
           let ownerId = "";
           let ownerName = "";
+          let ownerLastSeenAt: string | null = null;
+          let ownerLastLoginAt: string | null = null;
           try {
             const result = await readWithSession<TeamMemberRow[]>(
               "list_team_members",
@@ -376,6 +380,10 @@ export function createCloudRepository(
                   email: owner.email,
                   uid: owner.user_id,
                 });
+                ownerLastSeenAt =
+                  typeof owner.last_seen_at === "string" ? owner.last_seen_at : null;
+                ownerLastLoginAt =
+                  typeof owner.last_login_at === "string" ? owner.last_login_at : null;
               }
             }
           } catch (caught) {
@@ -389,6 +397,8 @@ export function createCloudRepository(
             name,
             ownerId,
             ownerName,
+            ownerLastSeenAt,
+            ownerLastLoginAt,
             currency: "ZAR",
             schemaVersion: 4,
             createdAt: now,
@@ -693,6 +703,30 @@ export function createCloudRepository(
       if (error) throw error;
     },
 
+    async listLoginHistory(storeId: string, limit?: number): Promise<LoginHistoryEntry[]> {
+      const result = await readWithSession<
+        Array<{
+          name: string;
+          role: string;
+          signed_in_at: string;
+          device: string;
+        }>
+      >("list_login_history", (supabase) =>
+        supabase.rpc("list_login_history", {
+          p_store_id: storeId,
+          p_limit: limit ?? 20,
+        }),
+      );
+      if (!result.ok) throw result.failure.error;
+      return (result.data ?? []).map((row) => ({
+        name: typeof row.name === "string" ? row.name : "",
+        role: typeof row.role === "string" ? row.role : "",
+        signedInAt:
+          typeof row.signed_in_at === "string" ? row.signed_in_at : "",
+        device: typeof row.device === "string" ? row.device : "",
+      }));
+    },
+
     watchMembers(storeId: string, onData: (members: Member[]) => void, onError: (err: Error) => void) {
       let latestMembers: Member[] = [];
       let active = true;
@@ -732,6 +766,10 @@ export function createCloudRepository(
             createdAt: "",
             schemaVersion: 4 as const,
             updatedAt: "",
+            lastSeenAt:
+              typeof m.last_seen_at === "string" ? m.last_seen_at : null,
+            lastLoginAt:
+              typeof m.last_login_at === "string" ? m.last_login_at : null,
           });
         }
         latestMembers = members.sort((a, b) => {
